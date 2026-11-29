@@ -2884,6 +2884,37 @@ func _run() -> void:
 			_check(balrog.raiding and balrog.is_threat() and play.raids.marching == 1, "a full-grown balrog marches with the raid")
 			play.raids.end_raid()
 			_check(not balrog.raiding, "the balrog goes home in the morning")
+			# The giants' spells hurt each other: the balrog's fireball the
+			# creature (the Storm Shield does not soften it), the creature's
+			# fireball and lightning the balrog, which it aims at by itself.
+			raven.age = 30.0 * 60.0
+			await _wait(0.3)
+			if raven.knocked_out:
+				raven.resurrect(balrog.global_position + Vector3(0, 0, 30))
+			raven.flying = false
+			raven._alt = 0.0
+			raven.has_target = false
+			raven.place(balrog.global_position + Vector3(0, 0, 30), PI)
+			raven.hp = raven.max_hp
+			raven.start_buff("storm_shield", 30.0)
+			Explosion.detonate(raven.global_position + Vector3.UP * 0.5, Fireball.BLAST_RADIUS, 1.0, true, Balance.num("balrog_fireball_power"))
+			var raven_burnt := raven.max_hp - raven.hp
+			raven._buffs.clear()
+			raven.hp = raven.max_hp
+			var balrog_hp_then := balrog.hp
+			Explosion.detonate(balrog.global_position + Vector3.UP * 0.5, Fireball.BLAST_RADIUS, Balance.num("creature_friendly_fire"), false)
+			var balrog_burnt := balrog_hp_then - balrog.hp
+			var balrog_struck := balrog.hp
+			ChainLightning.cast(balrog.global_position, Balance.num("creature_friendly_fire"))
+			var balrog_shocked := balrog_struck - balrog.hp
+			var aims := 0
+			for spell_id: String in ["fireball", "lightning"]:
+				for choice: Dictionary in raven.mind._spell_options(spell_id):
+					if (choice.facts as Dictionary).get("enemy", "") == "balrog":
+						aims += 1
+			_check(is_equal_approx(raven_burnt, Balance.num("fireball_damage") * Balance.num("balrog_fireball_power")) and balrog_burnt > 0.0 and balrog_shocked > 0.0 and aims == 2,
+				"the balrog's fireball hurts the creature (Storm Shield or not: %.0f), the creature's fireball and lightning hurt the balrog (%.0f, %.0f), and the creature aims them at it" % [raven_burnt, balrog_burnt, balrog_shocked])
+			balrog.hp = balrog.max_hp
 			# The two giants go for each other with their fists.
 			# (The raven is put back to full size: the slower growing set above shrank it.)
 			raven.age = 30.0 * 60.0

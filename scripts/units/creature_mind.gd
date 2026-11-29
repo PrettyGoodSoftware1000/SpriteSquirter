@@ -731,6 +731,12 @@ func _spell_options(spell: String) -> Array:
 	var battle := _battle_raging()
 	var mischief := Balance.num("mischief_weight") * personality("mischief")
 	var reach := 45.0
+	# The other giant (the balrog) is worth a spell by itself.
+	var fiend := creature._rival()
+	if fiend != null and (fiend.hostile or is_instance_valid(creature.duel_foe)):
+		var d := Vector2(fiend.global_position.x - creature.global_position.x, fiend.global_position.z - creature.global_position.z).length()
+		if d > 10.0 and d < 70.0 and (spell == "fireball" or spell == "lightning"):
+			out.append({"pos": fiend.global_position, "base": 1.0, "facts": {"target": "enemy", "enemy": "balrog", "battle": battle}})
 	match spell:
 		"fireball":
 			# A knot of enemies, away from the village's buildings.

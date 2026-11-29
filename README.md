@@ -268,7 +268,10 @@ starts; they carry over into it.
    a **fireball** every 20 seconds (half as strong as yours). It has
    wings but cannot fly, and it walks a little slower than a gooblin.
    Your creature and the balrog fight each other with their fists; your
-   archers, mages and everyone else join in, and fireballs and chain
+   archers, mages and everyone else join in, its fireball hurts your
+   creature (the Storm Shield does not soften it), your creature's
+   fireball and chain lightning hurt it (and the creature aims them at it
+   by itself when it is 10 to 70 m off), and fireballs and chain
    lightning hurt it. When it dies the village gets bones, and another
    hatches ten minutes later.
    A gooblin has the same health, damage and attack speed as a grown-up

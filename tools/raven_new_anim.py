@@ -324,8 +324,19 @@ def finish_action(act, frames):
 
 # --- The walk -------------------------------------------------------------------------
 
+# How far the front toes' first joints may bend up past their rest pose
+# (0.69): a bird's toes bend up where they meet the foot as it rolls off
+# them, so they stay flat on the ground while the heel lifts.
+TOE_LIFT_DEG = 40.0
+
+
 def walk():
     arm = open_rig("walk")
+    for s in ("_r", "_l"):
+        for toe in ("toe_in", "toe_mid", "toe_out"):
+            for c in arm.pose.bones["%s1%s" % (toe, s)].constraints:
+                if c.type == "LIMIT_ROTATION":
+                    c.min_x = min(c.min_x, -math.radians(TOE_LIFT_DEG))
     pose = Pose(arm)
     frames = int(round(WALK_SECONDS * FPS))
     act = new_action(arm, "Walk", frames + 1)
@@ -338,6 +349,13 @@ def walk():
     rest_ankle = {s: pose.tail("tarsus" + s).copy() for s in ("_r", "_l")}
     rest_ball = {s: pose.tail("foot" + s).copy() for s in ("_r", "_l")}
     foot_len = (rest_ball["_r"] - rest_ankle["_r"]).length
+    # (0.69) The foot as the model stands, flat-footed: from the ankle it
+    # slopes down and a little out to the ball. Kept so in the stance, and
+    # tipped about the ball as the heel lifts.
+    rest_foot = {s: (rest_ball[s] - rest_ankle[s]).normalized() for s in ("_r", "_l")}
+
+    def foot_dir(s, pitch_deg):
+        return Quaternion(side_x, math.radians(pitch_deg)) @ rest_foot[s]
     rest_hip = {s: pose.head("thigh" + s).copy() for s in ("_r", "_l")}
     L1 = arm.data.bones["thigh_r"].length
     L2 = arm.data.bones["shin_r"].length
@@ -379,7 +397,35 @@ def walk():
             lift = STEP_HEIGHT * math.sin(math.pi * s ** 0.85) ** 2
         return x, lift
 
-    def solve_leg(s, ankle, pitch_deg, curl):
+    # (0.69) Where each toe's tip touches the ground as the model stands.
+    toe_chains = {t: ("%s1" % t, "%s%d" % (t, 2 if t == "toe_back" else 3)) for t in ("toe_in", "toe_mid", "toe_out", "toe_back")}
+    rest_tip_z = {(t, s): pose.tail(toe_chains[t][1] + s).z for t in toe_chains for s in ("_r", "_l")}
+
+    def settle_toes(s, base_bend, weight, back_weight):
+        """Each toe's first joint bends (within its limits) towards where the
+        toe's tip rests on the ground, by `weight` (1 on a planted foot,
+        easing to 0 as it leaves the ground, so nothing snaps; the back toe
+        by `back_weight`: it lifts away with the heel)."""
+        for t, (first, last) in toe_chains.items():
+            w = back_weight if t == "toe_back" else weight
+            if w <= 0.0:
+                continue
+            ground = rest_tip_z[(t, s)]
+            a = base_bend[t]
+            for _ in range(5):
+                tip = pose.tail(last + s)
+                err = tip.z - ground
+                if abs(err) < 0.001:
+                    break
+                reach = max((tip - pose.head(first + s)).length, 0.02)
+                step = math.asin(max(-1.0, min(1.0, err / reach)))
+                trial = pose.bend(first + s, a + step)
+                if abs(pose.tail(last + s).z - ground) > abs(err):
+                    trial = pose.bend(first + s, a - step)
+                a = trial
+            pose.bend(first + s, base_bend[t] + (a - base_bend[t]) * w)
+
+    def solve_leg(s, ankle, pitch_deg, curl, twist=0.0, on_ground=1.0):
         hip = pose.head("thigh" + s)
         lateral = side_x if s == "_r" else -side_x
         # Thigh and tarsus kept about parallel: find the hock by turns.
@@ -393,6 +439,9 @@ def walk():
             cos_a = (L1 * L1 + dist * dist - L2 * L2) / (2 * L1 * dist)
             a = math.acos(max(-1.0, min(1.0, cos_a)))
             bend_dir = (fwd - dn * fwd.dot(dn)).normalized()
+            if twist != 0.0:
+                # (The leg's plane turned about the hip-ankle line: see plant_leg.)
+                bend_dir = Quaternion(dn, twist) @ bend_dir
             knee = hip + (dn * math.cos(a) + bend_dir * math.sin(a)) * L1
             thigh_dir = (knee - hip).normalized()
             ang = side_angle(thigh_dir) + tarsus_offset
@@ -406,16 +455,59 @@ def walk():
         pose.aim("thigh" + s, knee, keep_axis=shin_x_in_thigh[s], keep_dir=plane_n * hinge_side[s])
         pose.bend_toward("shin" + s, hock)
         pose.bend_toward("tarsus" + s, ankle)
-        # The foot: flat on the ground but for its roll.
-        # (A positive pitch lifts the heel: the toes point down.)
-        ball_dir = fwd * math.cos(math.radians(pitch_deg)) - up * math.sin(math.radians(pitch_deg))
-        ball = ankle + ball_dir.normalized() * foot_len
+        # The foot: as the model stands, but for its roll.
+        # (A positive pitch lifts the heel: the foot tips down about the ball.)
+        ball = ankle + foot_dir(s, pitch_deg) * foot_len
         pose.bend_toward("foot" + s, ball)
+        base_bend = {}
         for toe in ("toe_in", "toe_mid", "toe_out"):
             for k in (1, 2, 3):
-                pose.bend("%s%d%s" % (toe, k, s), math.radians(curl * (0.4 + 0.3 * k)))
+                # (The first joint bends up as much as the heel lifts, so the
+                # toes stay on the ground.)
+                lift_back = max(pitch_deg, 0.0) if k == 1 else 0.0
+                a = pose.bend("%s%d%s" % (toe, k, s), math.radians(curl * (0.4 + 0.3 * k) - lift_back))
+                if k == 1:
+                    base_bend[toe] = a
         for k in (1, 2):
-            pose.bend("toe_back%d%s" % (k, s), math.radians(curl * 0.5))
+            a = pose.bend("toe_back%d%s" % (k, s), math.radians(curl * 0.5))
+            if k == 1:
+                base_bend["toe_back"] = a
+        # (`on_ground`: how planted the foot is, 0..1; the back toe lets go
+        # as the heel lifts.)
+        weight = float(on_ground)
+        settle_toes(s, base_bend, weight, weight * (1.0 - smooth_step(max(pitch_deg, 0.0) / 8.0)))
+
+    # (0.69) The foot's hinge across it as the model stands (its X axis).
+    rest_foot_x = {s: (pose.rest["foot" + s].to_3x3() @ Vector((1, 0, 0))).normalized() for s in ("_r", "_l")}
+
+    def plant_leg(s, ankle, pitch_deg, curl, on_ground=1.0):
+        """solve_leg, with the leg turned about the line from hip to ankle
+        (which moves neither) until the foot sits as the model stands it,
+        tipped by `pitch_deg`: its hinge only bends, so the leg above has to
+        put it the right way round, or the toes lift or dig in."""
+        want_x = Quaternion(side_x, math.radians(pitch_deg)) @ rest_foot_x[s]
+        want_y = foot_dir(s, pitch_deg)
+
+        def miss(tw):
+            solve_leg(s, ankle, pitch_deg, curl, tw, 0.0)
+            m = pose.world("foot" + s).to_3x3()
+            return (1.0 - (m @ Vector((1, 0, 0))).normalized().dot(want_x)) + (1.0 - (m @ Vector((0, 1, 0))).normalized().dot(want_y))
+
+        lo_best = min((math.radians(d) for d in range(-35, 36, 5)), key=miss)
+        lo, hi = lo_best - math.radians(5.0), lo_best + math.radians(5.0)
+        g = (math.sqrt(5.0) - 1.0) / 2.0
+        c, d = hi - g * (hi - lo), lo + g * (hi - lo)
+        fc, fd = miss(c), miss(d)
+        for _ in range(18):
+            if fc < fd:
+                hi, d, fd = d, c, fc
+                c = hi - g * (hi - lo)
+                fc = miss(c)
+            else:
+                lo, c, fc = c, d, fd
+                d = lo + g * (hi - lo)
+                fd = miss(d)
+        solve_leg(s, ankle, pitch_deg, curl, (lo + hi) / 2.0, on_ground)
 
     bob = loop_spline([(0.0, 0.0), (0.09, -0.016), (0.31, 0.012), (0.5, 0.0), (0.59, -0.016), (0.81, 0.012)])
     for f in range(frames + 1):
@@ -445,11 +537,16 @@ def walk():
             p = (phase + offset_phase) % 1.0
             x, h = foot_path(p)
             pitch_deg = heel(p)
-            heel_up = foot_len * math.sin(math.radians(max(pitch_deg, 0.0)))
-            ankle = rest_ankle[s] + fwd * x + up * (h + heel_up)
+            ankle = rest_ankle[s] + fwd * x + up * h
+            if pitch_deg > 0.0:
+                # The heel lifts: the foot turns about its ball, which stays put.
+                ball = ankle + rest_foot[s] * foot_len
+                ankle = ball - foot_dir(s, pitch_deg) * foot_len
             # (The pelvis moved: the ankle is where it is on the ground, so it
             # is measured from the ground, not from the hips.)
-            solve_leg(s, ankle, pitch_deg, toe_curl(p))
+            # (On the ground while the stride carries it, and as the heel
+            # lifts until the toes leave.)
+            plant_leg(s, ankle, pitch_deg, toe_curl(p), 1.0 - smooth_step(h / 0.08))
         # Arms swing a little against the legs.
         for s, sign in (("_r", 1.0), ("_l", -1.0)):
             swing = math.radians(7.0) * math.cos(2 * math.pi * (phase - 0.5 - 0.04)) * sign
@@ -487,7 +584,7 @@ def walk():
         pose.write(f + 1)
     finish_action(act, frames + 1)
     act.use_fake_user = True
-    walk.legs = (pose, solve_leg, rest_ankle)
+    walk.legs = (pose, plant_leg, rest_ankle)
     return arm, act, frames
 
 
@@ -541,7 +638,7 @@ class Body:
         for one lifted."""
         for s in ("_r", "_l"):
             if step is not None and step[0] == s:
-                self.solve_leg(s, step[1], step[2], step[3])
+                self.solve_leg(s, step[1], step[2], step[3], 1.0 - smooth_step((step[1].z - self.rest_ankle[s].z) / 0.04))
             else:
                 self.solve_leg(s, self.rest_ankle[s], 0.0, 0.0)
 

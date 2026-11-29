@@ -431,6 +431,18 @@ from one model to the other as it takes off and lands. The originals (about
   of the way, hurl, follow through) and **StompRight** / **StompLeft** (the
   weight onto the other foot, the knee up, the foot slammed down a little
   ahead), all inside the rig's joint limits.
+- ✅ (0.69) The walking raven's feet planted as the model stands them
+  (after the owner's pictures of it standing): flat on the ground, the
+  foot sloping down from the ankle to the ball. Before, the walk pointed
+  each foot level, which lifted the front toes and sank the back one. Now
+  the foot keeps its standing slope; each leg is turned about its
+  hip-to-ankle line until the foot sits the right way round; the front
+  toes' first joints may bend up to 40 degrees past their rest pose as the
+  heel lifts (as a bird's toes do), so the toes stay on the ground; and on
+  a planted foot each toe settles onto the ground, eased in and out as the
+  foot lands and lifts. The attack, throw and stomp clips plant their feet
+  the same way. The walk's largest change is now under 6 degrees a frame
+  per frame (it was nearly 8).
 - ✅ (0.62) A longer stride on the walking raven (0.6 m a second of the
   clip at the model's size, was 0.475), and a **Cast** clip: the right arm
   out ahead, the hand bent back so the palm faces ahead, the fingers open

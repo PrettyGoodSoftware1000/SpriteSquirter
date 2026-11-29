@@ -104,6 +104,17 @@ In the game the throw is timed to the game's grab (gooblins picked up at
 0.7 s, let go at 1.95 s); to eat them it lifts them the same way and holds
 them up. The stomp's foot lands when the game's stomp does.
 
+## Planted feet (0.69)
+
+The feet now stand as the model does: flat on the ground, sloping down
+from the ankle to the ball, every toe tip on the ground while the foot is
+planted (frames 1-37 for the right foot, 31-61 and 1-7 for the left). As
+the heel lifts (frames 34-43 right, 4-13 left) the foot rolls over its
+ball, the front toes bending up to stay flat (up to 40 degrees past their
+rest pose: new in the rig's limits) and the back toe lifting with the heel.
+Worth a check: frames 40-44 and 10-14 (the toes leaving the ground) and
+57-61 and 27-31 (landing).
+
 ## Cast, and the longer walk (0.62)
 
 - **Walk**: the stride is longer (the feet travel 1.2 model units over the

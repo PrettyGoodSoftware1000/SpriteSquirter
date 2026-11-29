@@ -129,6 +129,18 @@ static func _draw(id: String) -> Image:
 			for step: Array in [[1.36, Color(1.0, 0.85, 0.2, 0.35)], [1.17, Color(1.0, 0.88, 0.25, 0.6)], [0.9, Color(1.0, 0.92, 0.3)]]:
 				var k: float = step[0]
 				_shape(img, func(p: Vector2) -> float: return _beast((p - Vector2(25, 26)) / k + Vector2(25, 26)) * k, step[1], k < 1.0)
+		"gust":
+			# Three swirls of wind blowing to the right.
+			for k in 3:
+				var y := 14.0 + k * 10.0
+				_shape(img, func(p: Vector2) -> float: return _polyline(p, [Vector2(5, y), Vector2(30, y), Vector2(38, y - 5), Vector2(33, y - 9), Vector2(28, y - 5)]) - 1.8, Color(0.82, 0.93, 1.0))
+		"storm_shield":
+			# A pale shield with white trails round it.
+			_shape(img, func(p: Vector2) -> float: return p.distance_to(Vector2(24, 24)) - 13.0, Color(0.55, 0.7, 0.95))
+			_shape(img, func(p: Vector2) -> float: return absf(p.distance_to(Vector2(24, 24)) - 18.5) - 1.4, Color(1.0, 1.0, 1.0), false)
+			_shape(img, func(p: Vector2) -> float: return _segment(p, Vector2(26, 14), Vector2(20, 26)) - 1.6, Color(1.0, 1.0, 0.8), false)
+			_shape(img, func(p: Vector2) -> float: return _segment(p, Vector2(20, 26), Vector2(28, 24)) - 1.6, Color(1.0, 1.0, 0.8), false)
+			_shape(img, func(p: Vector2) -> float: return _segment(p, Vector2(28, 24), Vector2(22, 35)) - 1.6, Color(1.0, 1.0, 0.8), false)
 		"hasty":
 			# A creature dashing along, speed lines behind it.
 			for k in 3:

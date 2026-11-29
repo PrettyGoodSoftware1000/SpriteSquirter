@@ -114,8 +114,20 @@ func learned(id: String) -> bool:
 
 
 ## The player cast a spell where the creature could see it.
-func watch_spell(id: String) -> void:
-	if SPELLS.has(id):
+## A spell `id` is cast (`at` where, or by whom: the player's at the
+## target; an enemy's or a tower's from where it stands, `enemy`). Watching
+## the player's teaches a little; with Demon Eye (the raven's talent) any
+## spell cast within Balance "demon_eye_range" is learned at once.
+func watch_spell(id: String, at := Vector3.INF, enemy := false) -> void:
+	if not SPELLS.has(id):
+		return
+	var near := at == Vector3.INF or Vector2(at.x - creature.global_position.x, at.z - creature.global_position.z).length() < Balance.num("demon_eye_range")
+	if creature.has_talent("demon_eye") and near and not creature.knocked_out:
+		if not learned(id):
+			knowledge[id] = needed(id)
+			creature.say(Texts.line("demon_eye", {"spell": SPELL_NAMES[id]}), Color(1.0, 0.35, 0.3))
+		return
+	if not enemy:
 		_learn(id, Balance.num("knowledge_per_watch"), "watched_spell", {"spell": SPELL_NAMES[id]})
 
 

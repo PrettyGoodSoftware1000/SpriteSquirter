@@ -1739,6 +1739,8 @@ func _update_storm_spires(delta: float) -> void:
 		give("storm_essence", -cost, false)
 		_spire_ready[b] = Game.now + Balance.num("storm_lightning_seconds")
 		ChainLightning.cast(foe.global_position, 0.0)
+		if is_instance_valid(Game.creature) and Game.creature.mind != null:
+			Game.creature.mind.watch_spell("lightning", b.global_position, true)
 
 
 ## The nearest enemy within the Storm Spire's reach of `at`: a goblin (not

@@ -5,7 +5,7 @@ extends Control
 ## (magicko), a bone (bones), a golden cloud (animus), a violet lightning
 ## bolt (Storm Essence) or a little person (people).
 
-const KINDS := ["lumber", "stone", "food", "bones", "animus", "magicko", "storm_essence", "people"]
+const KINDS := ["lumber", "stone", "food", "bones", "animus", "magicko", "storm_essence", "people", "paw"]
 const INK := Color(0.08, 0.06, 0.05)
 
 var kind := "lumber"
@@ -100,6 +100,14 @@ func _draw() -> void:
 			var bolt := PackedVector2Array([p.call(0.6, 0.04), p.call(0.22, 0.56), p.call(0.47, 0.56), p.call(0.36, 0.96),
 				p.call(0.8, 0.4), p.call(0.54, 0.4), p.call(0.68, 0.04)])
 			_shape(bolt, Color(0.74, 0.5, 1.0))
+		"paw":
+			# A paw print: a broad pad and four toes.
+			var pad := Color(0.95, 0.85, 0.65)
+			_disc(p.call(0.5, 0.66), s * 0.22, pad)
+			_disc(p.call(0.38, 0.72), s * 0.13, pad)
+			_disc(p.call(0.62, 0.72), s * 0.13, pad)
+			for toe: Vector2 in [Vector2(0.2, 0.42), Vector2(0.37, 0.25), Vector2(0.63, 0.25), Vector2(0.8, 0.42)]:
+				_disc(p.call(toe.x, toe.y), s * 0.1, pad)
 		"people":
 			_disc(p.call(0.5, 0.28), s * 0.17, Color(0.98, 0.9, 0.78))
 			var body := PackedVector2Array()

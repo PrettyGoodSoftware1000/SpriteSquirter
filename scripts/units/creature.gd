@@ -211,6 +211,15 @@ var hp := 0.0
 var knocked_out := false
 ## How many times it has been brought back to life (each costs more).
 var resurrections := 0
+## Talents unlocked (TalentBook id -> true), and the most talent points it
+## has earned (one a tenth of its growth; dying and shrinking takes none away).
+var talents := {}
+var talent_high := 0
+## Shell Shock: damage landed on its shell since it last went in.
+var _shell_shock_taken := 0.0
+## Forest Fraternity: when (Game.now) the trees will come again.
+var _fraternity_ready := 0.0
+var _shield_fx: StormShieldFx
 ## True for the goblins' giant, which fights the village and not for it.
 var hostile := false
 ## Set in the test environment: the giant this one fights, whatever side
@@ -416,9 +425,105 @@ func _top_speed() -> float:
 	return max_speed * lerpf(0.5, 1.0, size) * (ALERT_SPEED if _alert else 1.0) * weary * burst * haste_factor()
 
 
-## Hasty (the buff): Balance "hasty_speed" times as fast while it is on.
+## Hasty (the buff): Balance "hasty_speed" times as fast while it is on;
+## a Wind Gust's tailwind on the raven: "gust_raven_speed". (Both at once
+## add up.)
 func haste_factor() -> float:
-	return Balance.num("hasty_speed") if buff_on("hasty") else 1.0
+	var f := 1.0
+	if buff_on("hasty"):
+		f += Balance.num("hasty_speed") - 1.0
+	if buff_on("tailwind"):
+		f += Balance.num("gust_raven_speed") - 1.0
+	return f
+
+
+# --- Talents -------------------------------------------------------------------------
+
+## Talent points it has to spend: one for every tenth of its growth, less
+## what its talents cost.
+func talent_points() -> int:
+	var spent := 0
+	for id: String in talents:
+		spent += TalentBook.cost(id)
+	return maxi(0, talent_high - spent)
+
+
+func has_talent(id: String) -> bool:
+	return talents.has(id)
+
+
+## Unlocks talent `id` for its points. Returns why not, or "".
+func unlock_talent(id: String) -> String:
+	var talent := TalentBook.find(id)
+	if talent.is_empty() or talent.kind != kind:
+		return "Your %s cannot have that talent." % species_name().to_lower()
+	if has_talent(id):
+		return "%s is unlocked already." % talent.name
+	if talent_points() < TalentBook.cost(id):
+		return "%s needs %d talent point%s: one comes with every tenth of its growth." % [talent.name, TalentBook.cost(id), "" if TalentBook.cost(id) == 1 else "s"]
+	talents[id] = true
+	return ""
+
+
+## Shell Shock: every Balance "shell_shock_damage" landed on its shell, chain
+## lightning at the nearest enemy.
+func _shell_shock(amount: float) -> void:
+	_shell_shock_taken += amount
+	var every := maxf(Balance.num("shell_shock_damage"), 1.0)
+	while _shell_shock_taken >= every:
+		_shell_shock_taken -= every
+		var foe := _nearest_enemy(Balance.num("shell_shock_range"))
+		if foe == null:
+			continue
+		ChainLightning.cast(foe.global_position, Balance.num("creature_friendly_fire"))
+		say(Texts.line("shell_shock"), Color(0.75, 0.85, 1.0))
+
+
+## The nearest enemy within `within` metres: a gooblin (not charmed), a
+## giant bat or the other giant. Null if none.
+func _nearest_enemy(within: float) -> Node3D:
+	var best: Node3D = null
+	var best_d := within
+	for node in get_tree().get_nodes_in_group("goblins") + get_tree().get_nodes_in_group("bats"):
+		var n := node as Node3D
+		if n is Villager and (not (n as Villager).is_alive() or (n as Villager).charmed()):
+			continue
+		if n is GiantBat and not (n as GiantBat).is_alive():
+			continue
+		var d := _flat(n.global_position, global_position)
+		if d < best_d:
+			best_d = d
+			best = n
+	var rival := _rival()
+	if rival != null and rival != self and _flat(rival.global_position, global_position) < best_d:
+		best = rival
+	return best
+
+
+## Forest Fraternity: the nearest trees (Balance "treant_count" within
+## "treant_reach") come alive as Treants and go for `foe`.
+func _call_treants(foe: Node3D) -> void:
+	_fraternity_ready = Game.now + Balance.num("fraternity_seconds")
+	var trees: Array[Destructible] = []
+	for node in get_tree().get_nodes_in_group("trees"):
+		var t := node as Destructible
+		if t == null or t.destroyed or t.burning or t.is_ghost:
+			continue
+		if _flat(t.global_position, global_position) < Balance.num("treant_reach"):
+			trees.append(t)
+	trees.sort_custom(func(a: Destructible, b: Destructible) -> bool:
+		return _flat(a.global_position, global_position) < _flat(b.global_position, global_position))
+	var came := 0
+	for t in trees:
+		if came >= roundi(Balance.num("treant_count")):
+			break
+		var at := t.global_position
+		t.queue_free()
+		Game.effects.spawn_dust(at, 1.2)
+		Villager.make_treant(at, foe)
+		came += 1
+	if came > 0:
+		say(Texts.line("treants_rise"), Color(0.6, 0.9, 0.45))
 
 
 ## Out of its shell with a whoosh: an unseen blast that hurts nobody but
@@ -574,6 +679,7 @@ func _grow(delta: float) -> void:
 	var t := clampf(age / (minutes * 60.0), 0.0, 1.0)
 	size = lerpf(START_SIZE, 1.0, t)
 	scale = Vector3.ONE * size
+	talent_high = maxi(talent_high, floori(grown() * 10.0 + 0.0001))
 	var new_max: float = Balance.num(kind + "_health") * lerpf(0.3, 1.0, t) * pow(1.0 + Balance.num("level_max_gain"), levels.health)
 	hp += new_max - max_hp
 	max_hp = new_max
@@ -608,11 +714,20 @@ func stop_buff(id: String) -> void:
 ## Puts buff `id` on for `seconds` (INF: until stop_buff()).
 func start_buff(id: String, seconds: float) -> void:
 	_buffs[id] = Game.now + seconds
+	if id == "storm_shield":
+		if _shield_fx == null:
+			_shield_fx = StormShieldFx.new()
+			add_child(_shield_fx)
+		return
 	if not _buff_fx.has(id):
 		_buff_fx[id] = _make_buff_fx(id)
 
 
 func _update_buffs(delta: float) -> void:
+	if _shield_fx != null:
+		_shield_fx.visible = buff_on("storm_shield") and not knocked_out
+		_shield_fx.radius = 3.4 if kind != "squirrel" else 2.6
+		_shield_fx.height = 4.5
 	for id: String in _buff_fx:
 		var fx := _buff_fx[id] as CPUParticles3D
 		fx.emitting = buff_on(id) and not knocked_out
@@ -670,7 +785,7 @@ func _make_buff_fx(id: String) -> CPUParticles3D:
 		fade.set_color(0, Color(1.0, 0.95, 0.4, 1.0))
 		fade.set_color(1, Color(1.0, 0.8, 0.15, 0.0))
 		fade.add_point(0.7, Color(1.0, 0.88, 0.25, 0.9))
-	elif id == "hasty":
+	elif id == "hasty" or id == "tailwind":
 		# Pale wind streaking off it.
 		dot.size = Vector2(0.18, 0.7)
 		fx.amount = 40
@@ -737,11 +852,21 @@ func pay_for_growth() -> bool:
 
 
 ## Hurt by a goblin or an ogre.
-func take_hit(amount: float, _from: Node3D) -> void:
+## Hurts it by `amount` (`_from` whoever did it; `ranged` for an arrow or
+## anything else shot from afar, which the Storm Shield blunts).
+func take_hit(amount: float, _from: Node3D, ranged := false) -> void:
 	if knocked_out:
 		return
+	if ranged and buff_on("storm_shield"):
+		amount *= Balance.num("storm_shield_ranged_share")
 	if hiding:
+		if has_talent("shell_shock"):
+			_shell_shock(amount)
 		amount *= Balance.num("shell_damage_share")
+	# Forest Fraternity: hurt, the trees come to help.
+	if has_talent("forest_fraternity") and Game.now >= _fraternity_ready and is_instance_valid(_from) and _from != self \
+			and (_from is Villager or (_from is Creature and (_from as Creature).hostile)):
+		_call_treants(_from)
 	_use("health", minf(amount, maxf(hp, 0.0)))
 	hp -= amount
 	_hurt_timer = 6.0
@@ -1224,6 +1349,9 @@ func watch(pos: Vector3) -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
+	if not hiding:
+		# (Shell Shock counts afresh each time it goes in.)
+		_shell_shock_taken = 0.0
 	_cast_timer = maxf(0.0, _cast_timer - delta)
 	_grow(delta)
 	_update_buffs(delta)

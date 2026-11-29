@@ -205,6 +205,7 @@ static func collect(play: PlayMode) -> Dictionary:
 	var c := play.creature
 	if is_instance_valid(c):
 		data["creature"] = {"pos": _vec(c.global_position), "yaw": c.rotation.y, "age": c.age, "growth_paid": c.growth_paid, "resurrections": c.resurrections,
+			"talents": c.talents.keys(), "talent_high": c.talent_high,
 			"hp": c.hp, "dead": c.knocked_out, "levels": c.levels.duplicate(), "used": c.used.duplicate(),
 			"stamina": c.stamina, "magicko": c.magicko,
 			"knowledge": c.mind.knowledge.duplicate(true), "behavior": c.mind.behavior.duplicate(true), "seeds_thrown": c.mind.seeds_thrown}
@@ -556,6 +557,9 @@ static func restore(play: PlayMode, d: Dictionary) -> void:
 		beast.age = float(cd.age)
 		beast.growth_paid = int(cd.growth_paid)
 		beast.resurrections = int(cd.get("resurrections", 0))
+		beast.talent_high = int(cd.get("talent_high", 0))
+		for id: Variant in cd.get("talents", []):
+			beast.talents[str(id)] = true
 		beast._grow(0.0)
 		for stat: String in cd.get("levels", {}):
 			beast.levels[stat] = int(cd.levels[stat])

@@ -624,6 +624,10 @@ func _try_fireball() -> void:
 		return
 	_fire_ready_at = Game.now + Balance.num("balrog_fireball_seconds")
 	watch(aim)
+	# (A raven with Demon Eye learns it, seeing it cast.)
+	var watcher := Game.creature
+	if is_instance_valid(watcher) and watcher != self and watcher.mind != null:
+		watcher.mind.watch_spell("fireball", global_position, true)
 	var fb := Fireball.new()
 	fb.hostile = true
 	fb.power = Balance.num("balrog_fireball_power")

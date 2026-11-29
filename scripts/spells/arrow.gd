@@ -107,6 +107,8 @@ func _hit() -> void:
 	elif _target is Destructible:
 		# (Buildings are tough: an arrow only chips at one, as a blade does.)
 		(_target as Destructible).damage(_damage * 0.5, global_position, 2.0)
+	elif _target is Creature:
+		(_target as Creature).take_hit(_damage, by, true)
 	else:
 		_target.call("take_hit", _damage, by)
 

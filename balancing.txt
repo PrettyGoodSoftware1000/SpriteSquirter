@@ -168,6 +168,7 @@ spell_cost_condemn     = 10   # magicko
 spell_cost_gnomes      = 75   # magicko
 spell_cost_fey         = 100   # magicko (Kinky Fey Stuff)
 spell_cost_charm       = 40   # magicko
+spell_cost_gust        = 20   # magicko (Wind Gust)
 
 # --- How long each spell cools down after it is cast, in seconds ----------
 # It cannot be cast again until then (but see Overcast).
@@ -181,6 +182,17 @@ spell_cooldown_condemn   = 2
 spell_cooldown_gnomes    = 30
 spell_cooldown_charm     = 30
 spell_cooldown_fey       = 300
+spell_cooldown_gust      = 20
+
+# --- Wind Gust (the player's spell) ----------------------------------------------
+# It blows out from the village's middle through where it is cast, over a
+# patch this wide and this long centred there (3 times a Storm Banshee's
+# gust), and blows every gooblin in it this far and knocks it over.
+gust_width = 30
+gust_length = 30
+gust_push = 60
+gust_raven_speed = 200%             # cast at the raven: a tailwind, this much as fast...
+gust_raven_seconds = 15             # ...for this long
 
 # --- Creature buffs (researched at the Shrine, cast from the buff bar) --------
 buff_research_first = 5             # animus the first buff costs to research
@@ -196,11 +208,25 @@ buff_cooldown_aura = 0              # seconds after it wears off before it can b
 buff_cost_hasty = 1                 # Hasty: animus to cast
 buff_seconds_hasty = 15             # how long it lasts
 buff_cooldown_hasty = 0             # seconds after it wears off before it can be cast again
-hasty_speed = 150%                  # how fast the creature moves meanwhile (walking, running and flying)
+hasty_speed = 200%                  # how fast the creature moves meanwhile (walking, running and flying)
+buff_cost_storm_shield = 1          # Storm Shield: animus to cast
+buff_seconds_storm_shield = 30      # how long it lasts
+buff_cooldown_storm_shield = 0
+storm_shield_ranged_share = 50%     # meanwhile arrows (and anything else from afar) do this share of their harm to the creature
 buff_cost_flag = 5                  # Flag Bearer: animus to raise the flag (every time)...
 buff_upkeep_flag = 1                # ...and this much animus to keep it up...
 buff_upkeep_seconds_flag = 300      # ...every this many seconds (it comes down when the animus runs out)
 buff_cooldown_flag = 0
+# --- Talents (0.67): one talent point for every tenth of the creature's growth --
+talent_cost = 1                     # talent points a talent costs (in the Creature menu)
+fraternity_seconds = 120            # Forest Fraternity (squirrel): no more often than this, when it is hurt...
+treant_count = 3                    # ...this many of the nearest trees...
+treant_reach = 40                   # ...within this many metres come alive as Treants
+treant_seconds = 60                 # how long a Treant fights before it roots again as a tree
+treant_speed = 200%                 # how fast it runs, as a share of a villager (it has a warrior's health and damage)
+demon_eye_range = 60                # Demon Eye (raven): a spell cast this close is learned at once
+shell_shock_damage = 1000           # Shell Shock (tortoise): every this much that lands on its shell (before the shell's share) lets go chain lightning...
+shell_shock_range = 60              # ...at the nearest enemy this close
 creature_siege_seconds = 15         # once the creature is hitting a gooblin cave it keeps at it this long before it turns on gooblins again (unless you order it about)
 goblin_cave_health = 10000          # a gooblin cave's health (the Flag Bearer's fighters can bring one down)
 aura_radius = 10                    # metres round the creature it burns

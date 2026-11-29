@@ -236,6 +236,10 @@ const CAVE_REACH := 9.0
 ## A Storm Banshee (trained at a Storm Spire): a winged villager in purple
 ## (for now) who blows goblins back with gusts of wind (storm_wind()).
 var banshee := false
+## A Treant (the squirrel's Forest Fraternity): a tree come alive, a
+## warrior in all but looks, fighting for the village until it roots again
+## ("treant_seconds"). It is a skeleton too (not one of the people).
+var treant := false
 ## On the march behind the Flag Bearer (see marching()).
 var _marched := false
 ## The cave it marches on, and the way there (a painted path, backwards:
@@ -247,6 +251,8 @@ var _march_i := 0
 var _fallen_until := 0.0
 ## The banshees' looks: a woman's, in purple (made from the villagers' own).
 static var _banshee_looks: Array[Dictionary] = []
+static var _treant_looks: Array[Dictionary] = []
+static var _leaves_mesh: ArrayMesh
 var _wings: Array[Node3D] = []
 var _wing_phase := randf() * TAU
 var _hover := 0.0
@@ -350,6 +356,8 @@ func _ready() -> void:
 	if skeleton:
 		hp = max_hp
 		add_to_group("skeletons")
+	if treant:
+		add_to_group("treants")
 	add_to_group("villagers")
 	if goblin:
 		add_to_group("goblins")
@@ -369,6 +377,11 @@ func _build_body() -> void:
 		_build_looks()
 	if ogre:
 		_look = _ogre_look
+	elif treant:
+		if _treant_looks.is_empty():
+			for look in _soldier_looks:
+				_treant_looks.append(_dyed(look, Color(0.42, 0.27, 0.13), 0.85))
+		_look = _treant_looks[randi() % _treant_looks.size()]
 	elif skeleton:
 		_look = _skeleton_looks[1 if archer else 0]
 	else:
@@ -400,7 +413,9 @@ func _build_body() -> void:
 		_hold("club", 0, Vector3(0.0, -0.85, 0.03))
 	if fey:
 		_add_wings()
-	if skeleton:
+	if treant:
+		_add_leaves()
+	if skeleton and not treant:
 		if _fixed_scale > 0.0:
 			_adult_scale = _fixed_scale
 		if archer:
@@ -1376,7 +1391,10 @@ func _process(delta: float) -> void:
 		_animate(delta)
 		return
 	if skeleton and Game.now >= _expires:
-		_crumble()
+		if treant:
+			_root()
+		else:
+			_crumble()
 		return
 	if child:
 		_grow(delta)
@@ -2327,8 +2345,13 @@ func become_banshee(post: Vector3) -> void:
 ## `look` dyed purple: every colour but the skin turned most of the way to
 ## violet. (A stand-in until the banshees have their own clothes.)
 static func _in_purple(look: Dictionary) -> Dictionary:
+	return _dyed(look, Color(0.5, 0.22, 0.72), 0.75)
+
+
+## `look` dyed `tint`: every colour but the skin turned `amount` of the way to it.
+static func _dyed(look: Dictionary, tint: Color, amount: float) -> Dictionary:
 	var out := look.duplicate()
-	var violet := Color(0.5, 0.22, 0.72)
+	var violet := tint
 	for key: String in look:
 		if not (look[key] is ArrayMesh):
 			continue
@@ -2345,12 +2368,62 @@ static func _in_purple(look: Dictionary) -> Dictionary:
 						skin = true
 						break
 				if not skin and c.v > 0.12:
-					colors[i] = c.lerp(violet * Color(c.v * 1.6, c.v * 1.6, c.v * 1.6, 1.0), 0.75)
+					colors[i] = c.lerp(violet * Color(c.v * 1.6, c.v * 1.6, c.v * 1.6, 1.0), amount)
 			arrays[Mesh.ARRAY_COLOR] = colors
 			dyed.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 			dyed.surface_set_material(s, mesh.surface_get_material(s))
 		out[key] = dyed
 	return out
+
+
+## A Treant at `at`, going for `foe` (Forest Fraternity): a warrior's
+## health and blows, Balance "treant_speed" times as fast as a villager,
+## for "treant_seconds".
+static func make_treant(at: Vector3, foe: Node3D) -> Villager:
+	var t := Villager.new()
+	t.skeleton = true
+	t.treant = true
+	t.owned = true
+	t.max_hp = Balance.num("warrior_health")
+	t.damage = Balance.num("warrior_damage")
+	t.home = at
+	t.home_radius = 8.0
+	t._expires = Game.now + Balance.num("treant_seconds")
+	t._speed_scale = Balance.num("treant_speed")
+	t._fixed_scale = 1.15
+	Game.world_root.add_child(t)
+	t.global_position = Vector3(at.x, Game.terrain.get_height(at.x, at.z), at.z)
+	if is_instance_valid(foe):
+		t._engage(foe)
+	return t
+
+
+## A crown of little leaves on a Treant's head.
+func _add_leaves() -> void:
+	if _leaves_mesh == null:
+		var mb := MeshBuilder.new()
+		var greens := [Color(0.3, 0.55, 0.18), Color(0.38, 0.65, 0.22), Color(0.25, 0.48, 0.15)]
+		for k in 7:
+			var a := TAU * k / 7.0
+			mb.color = greens[k % greens.size()]
+			mb.add_blob(Vector3(0.11, 0.07, 0.11), _at(cos(a) * 0.11, 1.8 + 0.04 * (k % 2), sin(a) * 0.1), null, 0.0, 4, 6)
+		mb.color = greens[1]
+		mb.add_blob(Vector3(0.12, 0.09, 0.12), _at(0.0, 1.86, 0.0), null, 0.0, 4, 6)
+		_leaves_mesh = mb.commit()
+	var mi := MeshInstance3D.new()
+	mi.mesh = _leaves_mesh
+	mi.material_override = Art.cloth()
+	_torso.add_child(mi)
+
+
+## A Treant's time is up: it roots where it stands, a tree again.
+func _root() -> void:
+	var p := global_position
+	Game.effects.spawn_dust(p, 0.8)
+	WorldPopulator.spawn_tree(Game.world_root, Game.terrain, p.x, p.z, randf() * TAU, randi())
+	for group in ["villagers", "skeletons", "treants"]:
+		remove_from_group(group)
+	queue_free()
 
 
 ## A Storm Banshee hangs back and blows a gust at the goblins every
@@ -2387,46 +2460,8 @@ func storm_wind(dir: Vector3) -> int:
 		if along > -1.0 and along < reach and absf(rel.dot(across)) < half:
 			g.knock_over(dir, Balance.num("banshee_wind_push"))
 			hit += 1
-	_wind_burst(dir, reach, half)
+	WindGust.burst(global_position + Vector3.UP * 1.2, dir, reach, half)
 	return hit
-
-
-## A gust's look: pale streaks of wind (as Hasty sheds) racing down the
-## row, `reach` long and `half` either side, and a little dust.
-func _wind_burst(dir: Vector3, reach: float, half: float) -> void:
-	var fx := CPUParticles3D.new()
-	var streak := QuadMesh.new()
-	streak.size = Vector2(0.25, 1.1)
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.vertex_color_use_as_albedo = true
-	streak.material = mat
-	fx.mesh = streak
-	fx.one_shot = true
-	fx.explosiveness = 0.6
-	fx.amount = 70
-	fx.lifetime = 0.9
-	fx.local_coords = false
-	fx.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	fx.emission_box_extents = Vector3(half, 1.0, 1.5)
-	fx.direction = Vector3(0, 0.05, 1)
-	fx.spread = 8.0
-	fx.gravity = Vector3.ZERO
-	fx.initial_velocity_min = reach * 0.9
-	fx.initial_velocity_max = reach * 1.3
-	var fade := Gradient.new()
-	fade.set_color(0, Color(0.85, 0.95, 1.0, 0.85))
-	fade.set_color(1, Color(0.6, 0.8, 1.0, 0.0))
-	fx.color_ramp = fade
-	Game.world_root.add_child(fx)
-	fx.global_position = global_position + Vector3.UP * 1.2 + dir * 1.5
-	fx.look_at(fx.global_position - dir, Vector3.UP)
-	fx.emitting = true
-	fx.finished.connect(fx.queue_free)
-	for k in 3:
-		Game.effects.spawn_dust(global_position + dir * (3.0 + k * reach / 3.0), 0.8 + 0.3 * k)
 
 
 ## Blown over (by a Storm Banshee's gust): it slides `metres` along `dir`
@@ -2862,13 +2897,13 @@ func _foe_ok() -> bool:
 		if goblin:
 			# Goblins fight charmed goblins, and charmed goblins fight goblins.
 			return v.charmed() != charmed() if v.goblin else not charmed()
-		return not v.charmed() and (v.raiding or v.threatens(my_village()) or (v.goblin and marching()))
+		return not v.charmed() and (v.raiding or v.threatens(my_village()) or (v.goblin and (marching() or treant)))
 	if charmed():
 		return false
 	var beast := _foe as Creature
 	if beast:
 		if beast.hostile:
-			return member() and not beast.knocked_out and beast.is_threat()
+			return member() and not beast.knocked_out and (beast.is_threat() or treant)
 		return raiding and not beast.knocked_out and (archer or not beast.is_flying())
 	var b := _foe as Destructible
 	return b != null and not b.destroyed

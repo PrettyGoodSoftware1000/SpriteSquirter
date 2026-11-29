@@ -173,6 +173,14 @@ func _ready() -> void:
 	hud.grow_requested.connect(func() -> void:
 		if creature and creature.pay_for_growth():
 			Game.effects.spawn_dust(creature.global_position, 1.0))
+	hud.talent_requested.connect(func(id: String) -> void:
+		if creature == null:
+			return
+		var problem := creature.unlock_talent(id)
+		if problem != "":
+			hud.set_hint(problem)
+		else:
+			_announce(Texts.line("talent_unlocked", {"creature": creature.species_name().to_lower(), "talent": TalentBook.find(id).name})))
 	hud.creature_focus_requested.connect(func() -> void:
 		if creature:
 			Game.camera_rig.focus_on(creature.global_position))
@@ -1171,7 +1179,7 @@ func _cast(index: int) -> void:
 	if not _pay_for(index):
 		return
 	if creature:
-		creature.mind.watch_spell(spell.id)
+		creature.mind.watch_spell(spell.id, target)
 	match spell.id:
 		"fireball":
 			var mouse := get_viewport().get_mouse_position()
@@ -1192,6 +1200,8 @@ func _cast(index: int) -> void:
 			patch.cast(target)
 		"lightning":
 			ChainLightning.cast(target)
+		"gust":
+			WindGust.cast(target)
 		"gnomes":
 			building_site.set_meta("gnomes", true)
 			Gnome.summon(building_site)

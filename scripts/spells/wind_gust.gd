@@ -1,0 +1,86 @@
+class_name WindGust
+extends RefCounted
+## Wind that pushes gooblins about: the player's Wind Gust spell, and the
+## look a Storm Banshee's gust shares with it (burst()).
+##
+## Wind Gust (0.67) blows away from the village's middle through the point
+## it is cast at, over a patch Balance "gust_width" wide and "gust_length"
+## long centred there: every gooblin in it (not a charmed one) is pushed
+## "gust_push" metres and knocked over. Cast on the raven (within a few
+## metres of it) it also gives it a tailwind: "gust_raven_speed" times as
+## fast for "gust_raven_seconds".
+
+
+## Casts the spell at `at`. Returns how many gooblins it blew over.
+static func cast(at: Vector3) -> int:
+	var dir := Vector3.ZERO
+	var village := Game.village
+	if is_instance_valid(village):
+		dir = at - village.center
+	dir.y = 0.0
+	if dir.length_squared() < 4.0:
+		# (At the village's middle: away from the camera.)
+		var cam := Game.camera_rig.camera if Game.camera_rig != null else null
+		dir = -cam.global_basis.z if cam != null else Vector3.FORWARD
+		dir.y = 0.0
+	dir = dir.normalized()
+	var across := Vector3(dir.z, 0.0, -dir.x)
+	var half := Balance.num("gust_width") * 0.5
+	var length := Balance.num("gust_length")
+	var hit := 0
+	for node in Game.get_tree().get_nodes_in_group("goblins"):
+		var g := node as Villager
+		if g == null or not g.is_alive() or g.charmed():
+			continue
+		var rel := g.global_position - at
+		rel.y = 0.0
+		if absf(rel.dot(dir)) < length * 0.5 and absf(rel.dot(across)) < half:
+			g.knock_over(dir, Balance.num("gust_push"))
+			hit += 1
+	burst(at - dir * length * 0.5 + Vector3.UP * 1.2, dir, length, half)
+	# A tailwind for the raven.
+	var beast := Game.creature
+	if is_instance_valid(beast) and beast.kind == "raven" and not beast.knocked_out:
+		var d := Vector2(beast.global_position.x - at.x, beast.global_position.z - at.z).length()
+		if d < 6.0 + 3.0 * beast.size:
+			beast.start_buff("tailwind", Balance.num("gust_raven_seconds"))
+	return hit
+
+
+## Pale streaks of wind racing along `dir` from `from`, `reach` long and
+## `half` either side, and a little dust.
+static func burst(from: Vector3, dir: Vector3, reach: float, half: float) -> void:
+	var fx := CPUParticles3D.new()
+	var streak := QuadMesh.new()
+	streak.size = Vector2(0.25, 1.1)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.vertex_color_use_as_albedo = true
+	streak.material = mat
+	fx.mesh = streak
+	fx.one_shot = true
+	fx.explosiveness = 0.6
+	fx.amount = clampi(roundi(70.0 * half / 5.0), 70, 260)
+	fx.lifetime = 0.9
+	fx.local_coords = false
+	fx.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	fx.emission_box_extents = Vector3(half, 1.0, 1.5)
+	fx.direction = Vector3(0, 0.05, 1)
+	fx.spread = 8.0
+	fx.gravity = Vector3.ZERO
+	fx.initial_velocity_min = reach * 0.9
+	fx.initial_velocity_max = reach * 1.3
+	var fade := Gradient.new()
+	fade.set_color(0, Color(0.85, 0.95, 1.0, 0.85))
+	fade.set_color(1, Color(0.6, 0.8, 1.0, 0.0))
+	fx.color_ramp = fade
+	Game.world_root.add_child(fx)
+	fx.global_position = from + dir * 1.5
+	fx.look_at(fx.global_position - dir, Vector3.UP)
+	fx.emitting = true
+	fx.finished.connect(fx.queue_free)
+	for k in 3:
+		var p := from + dir * (3.0 + k * reach / 3.0)
+		Game.effects.spawn_dust(Vector3(p.x, Game.terrain.get_height(p.x, p.z), p.z), 0.8 + 0.3 * k + half * 0.05)

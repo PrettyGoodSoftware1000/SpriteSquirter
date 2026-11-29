@@ -45,6 +45,8 @@ signal time_advance_requested
 signal resurrect_requested
 ## The creature's portrait was clicked (to pay for its growth).
 signal grow_requested
+## The Creature menu: unlock talent `id`.
+signal talent_requested(id: String)
 ## While picking a start: one more (+1) or one fewer (-1) neutral village.
 signal neutral_count_changed(change: int)
 ## One of the creature's bars was double-clicked (to find it).
@@ -158,13 +160,21 @@ var _creature_bars := {}
 ## Its portrait: its model seen three-quarters on, drawn once in a little
 ## world of its own, which sparkles yellow when it can grow on (click to
 ## pay the animus).
-var _portrait: SubViewportContainer
-var _portrait_view: SubViewport
-var _portrait_kind := ""
-var _portrait_sparkles: SpellSparkles
+## The paw by the spell bar (0.67, where the creature's portrait was): it
+## opens the Creature menu, and sparkles when there is growing to pay for
+## or a talent to unlock.
+var _paw: Button
+var _paw_sparkles: SpellSparkles
+var _creature_panel: PanelContainer
+var _creature_growth: Label
+var _creature_grow: Button
+var _creature_points: Label
+var _creature_talents: VBoxContainer
+## Talent id -> its Unlock button, for the creature the menu was built for.
+var _talent_buttons := {}
+var _creature_menu_kind := ""
 ## Beside the portrait: how far the creature has grown (yellow, rising),
 ## with what it cannot grow into without more animus in grey.
-var _growth_bar: GrowthBar
 var _build_panel: PanelContainer
 var _build_buttons := {}
 var _build_previews: Array[BuildingPreview] = []
@@ -209,6 +219,7 @@ func _ready() -> void:
 	_build_status_panel(root)
 	_build_spell_bar(root)
 	_build_build_menu(root)
+	_build_creature_menu(root)
 	_build_research_menu(root)
 	_build_spell_research_menu(root)
 	_build_prompt(root)
@@ -510,32 +521,23 @@ func _build_spell_bar(root: Control) -> void:
 		_spell_keys.append(key)
 		_spell_slot_of.append(-1)
 	_show_spell_rows()
-	# The creature's growth bar, its portrait, then its health, stamina and
+	# The paw (the Creature menu), then the creature's health, stamina and
 	# magicko.
-	_growth_bar = GrowthBar.new()
-	_growth_bar.custom_minimum_size = Vector2(7, 64)
-	_growth_bar.size_flags_vertical = Control.SIZE_SHRINK_END
-	row.add_child(_growth_bar)
-	_portrait = SubViewportContainer.new()
-	_portrait.custom_minimum_size = Vector2(64, 64)
-	_portrait.stretch = true
-	_portrait.mouse_filter = Control.MOUSE_FILTER_STOP
-	_portrait.size_flags_vertical = Control.SIZE_SHRINK_END
-	_portrait.gui_input.connect(func(event: InputEvent) -> void:
-		var click := event as InputEventMouseButton
-		if click and click.pressed and click.button_index == MOUSE_BUTTON_LEFT:
-			grow_requested.emit())
-	row.add_child(_portrait)
-	_portrait_view = SubViewport.new()
-	_portrait_view.size = Vector2i(64, 64)
-	_portrait_view.own_world_3d = true
-	_portrait_view.transparent_bg = true
-	_portrait_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
-	_portrait.add_child(_portrait_view)
-	_portrait_sparkles = SpellSparkles.new()
-	_portrait_sparkles.wash = Color(1.0, 0.8, 0.15)
-	_portrait_sparkles.glint = Color(1.0, 0.92, 0.45)
-	_portrait.add_child(_portrait_sparkles)
+	_paw = Button.new()
+	_paw.custom_minimum_size = Vector2(64, 64)
+	_paw.focus_mode = Control.FOCUS_NONE
+	_paw.size_flags_vertical = Control.SIZE_SHRINK_END
+	_paw.tooltip_text = "Creature"
+	var paw_icon := ResourceIcon.make("paw", 46.0)
+	paw_icon.position = Vector2(9, 9)
+	paw_icon.size = Vector2(46, 46)
+	_paw.add_child(paw_icon)
+	_paw.pressed.connect(func() -> void: show_creature_menu(not is_creature_menu_open()))
+	row.add_child(_paw)
+	_paw_sparkles = SpellSparkles.new()
+	_paw_sparkles.wash = Color(1.0, 0.8, 0.15)
+	_paw_sparkles.glint = Color(1.0, 0.92, 0.45)
+	_paw.add_child(_paw_sparkles)
 	var stats := VBoxContainer.new()
 	stats.add_theme_constant_override("separation", 3)
 	stats.alignment = BoxContainer.ALIGNMENT_END
@@ -662,70 +664,110 @@ func update_creature(beast: Creature) -> void:
 		if stat == "health" and beast.knocked_out:
 			text = "Dead"
 		(_creature_bars[stat][1] as Label).text = text
-	_update_portrait(beast)
+	_update_paw(beast)
 
 
-## Points the portrait's camera at the creature's face and redraws it now
-## and then; sparkles when it can grow on; says how it is growing.
-func _update_portrait(beast: Creature) -> void:
-	_portrait_sparkles.set_extra(SpellSparkles.FULL * 0.6 if beast.can_grow() else 0.0)
-	_growth_bar.set_values(beast.grown(), float(beast.growth_paid) / 10.0)
+## The paw sparkles when the creature can grow on or has a talent to
+## unlock, and the Creature menu (if open) shows how things stand.
+func _update_paw(beast: Creature) -> void:
+	var talent_ready := false
+	if beast.talent_points() > 0:
+		for talent in TalentBook.for_kind(beast.kind):
+			talent_ready = talent_ready or not beast.has_talent(talent.id)
+	_paw_sparkles.set_extra(SpellSparkles.FULL * 0.6 if beast.can_grow() or talent_ready else 0.0)
+	_paw.tooltip_text = "Creature: %s, grown %d%%%s" % [beast.species_name().to_lower(), roundi(beast.grown() * 100.0),
+		"\nA talent point to spend" if talent_ready else ""]
+	if is_creature_menu_open():
+		update_creature_menu(beast)
+
+
+# --- The Creature menu ---------------------------------------------------------------
+
+func _build_creature_menu(root: Control) -> void:
+	_creature_panel = PanelContainer.new()
+	_creature_panel.set_anchors_preset(Control.PRESET_CENTER)
+	_creature_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_creature_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_creature_panel.custom_minimum_size = Vector2(420, 0)
+	_creature_panel.visible = false
+	root.add_child(_creature_panel)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 8)
+	_creature_panel.add_child(box)
+	var title := _text("Creature", 22)
+	box.add_child(title)
+	_creature_growth = _text("", 14)
+	box.add_child(_creature_growth)
+	_creature_grow = _button("Grow")
+	_creature_grow.pressed.connect(func() -> void: grow_requested.emit())
+	box.add_child(_creature_grow)
+	_creature_points = _text("", 15)
+	_creature_points.add_theme_color_override("font_color", Color(1.0, 0.88, 0.45))
+	box.add_child(_creature_points)
+	_creature_talents = VBoxContainer.new()
+	_creature_talents.add_theme_constant_override("separation", 6)
+	box.add_child(_creature_talents)
+	var close := _button("Close")
+	close.pressed.connect(func() -> void: show_creature_menu(false))
+	box.add_child(close)
+
+
+func show_creature_menu(shown: bool) -> void:
+	_creature_panel.visible = shown
+	if shown and is_instance_valid(Game.creature):
+		update_creature_menu(Game.creature)
+
+
+func is_creature_menu_open() -> bool:
+	return _creature_panel != null and _creature_panel.visible
+
+
+## What the Creature menu shows: how grown it is (and the next tenth's
+## price, if growing costs animus), its talent points, and its kind's
+## talents to unlock.
+func update_creature_menu(beast: Creature) -> void:
 	var village := Game.village
 	var have: int = village.amount("animus") if is_instance_valid(village) else 0
-	if beast.growth_paid >= 10:
-		_portrait.tooltip_text = "%s: grown %d%%" % [beast.species_name(), roundi(beast.grown() * 100.0)]
-	elif beast.growth_cost() <= 0:
-		_portrait.tooltip_text = "%s: grown %d%%" % [beast.species_name(), roundi(beast.grown() * 100.0)]
-	else:
-		_portrait.tooltip_text = "%s: grown %d%%, step %d of 10 paid for.\nThe next step costs %d animus (you have %d).%s" % [
-			beast.species_name(), roundi(beast.grown() * 100.0), beast.growth_paid, beast.growth_cost(), have,
-			"\nClick to grow." if beast.can_grow() else ""]
-	if _portrait_kind != beast.kind:
-		_portrait_kind = beast.kind
-		_pose_portrait(Creature.SPECIES[beast.kind].model)
-
-
-## Puts the creature's model (`model`, a scene) in the portrait's little
-## world, three-quarters on, lit from the side, and draws it once.
-func _pose_portrait(model: String) -> void:
-	for child in _portrait_view.get_children():
-		child.queue_free()
-	var body := (load(model) as PackedScene).instantiate() as Node3D
-	var hide := ShaderMaterial.new()
-	hide.shader = Art.shader("creature")
-	hide.set_shader_parameter("detail_tex", Art.tex("hide_detail"))
-	hide.next_pass = Art.outline(1.0)
-	for node in body.find_children("*", "MeshInstance3D", true, false):
-		(node as MeshInstance3D).material_override = hide
-	body.rotation.y = deg_to_rad(35.0)
-	_portrait_view.add_child(body)
-	var env := Environment.new()
-	env.background_mode = Environment.BG_CLEAR_COLOR
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.75, 0.78, 0.85)
-	env.ambient_light_energy = 0.6
-	var world := WorldEnvironment.new()
-	world.environment = env
-	_portrait_view.add_child(world)
-	var sun := DirectionalLight3D.new()
-	sun.rotation = Vector3(deg_to_rad(-35.0), deg_to_rad(-40.0), 0.0)
-	sun.light_energy = 1.2
-	_portrait_view.add_child(sun)
-	# Framed on the whole model.
-	var box := AABB()
-	var first := true
-	for node in body.find_children("*", "MeshInstance3D", true, false):
-		var mi := node as MeshInstance3D
-		var b := mi.transform * mi.get_aabb()
-		box = b if first else box.merge(b)
-		first = false
-	var cam := Camera3D.new()
-	cam.fov = 30.0
-	var middle := box.get_center()
-	var reach := maxf(box.size.y, maxf(box.size.x, box.size.z)) * 0.5 / tan(deg_to_rad(15.0)) * 1.15
-	_portrait_view.add_child(cam)
-	cam.look_at_from_position(middle + Vector3(0.0, 0.15, 1.0).normalized() * reach, middle)
-	_portrait_view.render_target_update_mode = SubViewport.UPDATE_ONCE
+	var line := "%s, grown %d%%" % [beast.species_name(), roundi(beast.grown() * 100.0)]
+	var paying := beast.growth_paid < 10 and beast.growth_cost() > 0
+	if paying:
+		line += "\n%d of 10 tenths of its growth paid for" % beast.growth_paid
+	_creature_growth.text = line
+	_creature_grow.visible = paying
+	_creature_grow.text = "Grow on (%d animus, you have %d)" % [beast.growth_cost(), have]
+	_creature_grow.disabled = not beast.can_grow()
+	var points := beast.talent_points()
+	_creature_points.text = "Talent points: %d   (one for every tenth of its growth)" % points
+	if _creature_menu_kind != beast.kind:
+		_creature_menu_kind = beast.kind
+		for child in _creature_talents.get_children():
+			child.queue_free()
+		_talent_buttons.clear()
+		for talent in TalentBook.for_kind(beast.kind):
+			var row := HBoxContainer.new()
+			row.add_theme_constant_override("separation", 10)
+			_creature_talents.add_child(row)
+			var words := VBoxContainer.new()
+			words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			row.add_child(words)
+			var name_label := _text(talent.name, 16)
+			name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+			words.add_child(name_label)
+			var desc := _text(talent.desc, 12)
+			desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+			desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			desc.custom_minimum_size.x = 260
+			words.add_child(desc)
+			var id: String = talent.id
+			var b := _button("Unlock")
+			b.pressed.connect(func() -> void: talent_requested.emit(id))
+			row.add_child(b)
+			_talent_buttons[id] = b
+	for id: String in _talent_buttons:
+		var b: Button = _talent_buttons[id]
+		var owned := beast.has_talent(id)
+		b.text = "Unlocked" if owned else "Unlock (%d point%s)" % [TalentBook.cost(id), "" if TalentBook.cost(id) == 1 else "s"]
+		b.disabled = owned or points < TalentBook.cost(id)
 
 
 func _build_build_menu(root: Control) -> void:
@@ -1469,25 +1511,6 @@ func _show_spell_rows() -> void:
 		_spell_lines[r].visible = r < rows
 	_add_row_button.visible = rows < SpellLayout.ROWS_MOST
 	_remove_row_button.visible = rows > 1
-
-
-## The creature's growth: yellow up to how far it has grown, dark up to how
-## far the animus paid for lets it grow, grey above that.
-class GrowthBar extends Control:
-	var grown := 0.0
-	var paid := 0.0
-
-	func set_values(now: float, allowed: float) -> void:
-		if not is_equal_approx(now, grown) or not is_equal_approx(allowed, paid):
-			grown = clampf(now, 0.0, 1.0)
-			paid = clampf(allowed, 0.0, 1.0)
-			queue_redraw()
-
-	func _draw() -> void:
-		var h := size.y
-		draw_rect(Rect2(Vector2.ZERO, size), Color(0.45, 0.45, 0.48, 0.9))
-		draw_rect(Rect2(0.0, h * (1.0 - paid), size.x, h * paid), Color(0.1, 0.09, 0.05, 0.9))
-		draw_rect(Rect2(0.0, h * (1.0 - grown), size.x, h * grown), Color(1.0, 0.82, 0.2))
 
 
 ## A place on the spell bar: a faint square when empty, and somewhere to

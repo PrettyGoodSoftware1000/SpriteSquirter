@@ -300,14 +300,25 @@ starts; they carry over into it.
    it). Growing takes **animus**: it grows a tenth of the way at a time,
    and each tenth must be paid for first, 1 for the first tenth, 2 for
    the second, and so on (55 in all; `growth_animus_step` in
-   `balancing.txt`). Left of its bars, a thin **growth bar** fills yellow
-   as it grows, grey above what the animus paid so far lets it reach. Its
+   `balancing.txt`). Its
    first growth brings the **Bless** spell, and its second **Condemn**
    (they are not researched). It goes after any enemy within
-   `creature_aggro_range` metres of it (45). Its **portrait** sparkles yellow
-   when it has grown as far as it was paid for and the village has the
-   animus for the next tenth: click it to pay. Hold the mouse over it to
-   see how far it has grown and what the next tenth costs. It also stops
+   `creature_aggro_range` metres of it (45). Left of its bars is a
+   **paw**: click it for the **Creature** menu, which shows how far it
+   has grown, a **Grow on** button for the next tenth (when growing costs
+   animus), its **talent points** and its kind's **talents**. The paw
+   sparkles yellow when it can grow on or has a talent point to spend.
+   **Talents.** The creature gets a talent point for every tenth of its
+   growth (`talent_cost` a talent). The squirrel's **Forest Fraternity**:
+   when something hurts it (at most every 2 minutes) the 3 nearest trees
+   within 40 m come alive as **Treants** (brown warriors with leaves on
+   their heads, a warrior's health and blows, twice a villager's speed)
+   that rush at whatever hurt it, and root as trees again after a minute.
+   The raven's **Demon Eye**: any spell cast within 60 m of it (yours, the
+   balrog's fireball, a Storm Spire's lightning) it learns at once. The
+   tortoise's **Shell Shock**: for every 1,000 damage that lands on its
+   shell while it hides it lets go chain lightning at the nearest enemy;
+   the count starts again each time it comes out (all in `balancing.txt`). It also stops
    growing while the village has no food. Double-click any of its bars to
    find it. Gooblins attack a
    creature that comes close; at no health it **dies**, shrinks by a
@@ -510,6 +521,11 @@ starts; they carry over into it.
    twice as long): they fly about, landing now and then but never with
    enemies inside the influence, shoot twice as fast, and drop green
    pixie dust (`fey_...` in `balancing.txt`).
+   **Wind Gust** (20 magicko, 20 seconds to cool down): a great gust blows
+   out from the village through where you point, 30 m across: every
+   gooblin in it is blown 60 m back and knocked over (three times a Storm
+   Banshee's gust). Cast at the raven it gives it a tailwind: twice as
+   fast for 15 seconds (`gust_...` in `balancing.txt`).
    **Charm Offensive** (25 magicko; a pink heart): pink hearts float up
    all over the spot, and about half the gooblins caught in it (8 m
    across from the middle) are charmed for 60 seconds: their eyes turn
@@ -577,11 +593,11 @@ In the game, press **Esc** and **Show controls** for this list.
 | 1–9, 0 or the numpad (or a spell's square) | Take the spell in that place on the spell bar's first row in hand; the same key again puts it away (Bless and Condemn: casts it) |
 | Ctrl / Shift + 1–9, 0 | The spell bar's second and third rows (add them with its +) |
 | Drag a spell | Move it to another place on the spell bar |
-| Click the creature's portrait | Pay the animus for it to grow on (it sparkles when it can) |
+| Click the paw (left of the creature's bars) | The Creature menu: its growth (and **Grow on**, when growing costs animus), talent points and talents |
 | Double-click the creature's bars | Find the creature |
 | Click a Shrine / a Blacksmith | Research spells and creature buffs / research |
 | Mouse over a building | Its name, and what it is researching or training and how far along |
-| A buff on the buff bar (over the creature's health bar) | Cast that creature buff: **Creature Growth** (it grows twice as fast for 2 minutes, shedding yellow sparkles; then a minute's cooldown) or **Flaming Aura** (flames fall from it for 30 seconds and burn every enemy within 10 m for 5 a second). Each costs 1 animus and cannot be cast while it is on (`buff_...` in `balancing.txt`). **Hasty** (1 animus) makes it move 50% faster for 15 seconds, walking, running or flying, with pale wind streaming off it (`hasty_speed`). **Flag Bearer** is on until you click it again: raising the flag costs 5 animus every time and keeping it up 1 animus every 5 minutes (it comes down by itself when the animus runs out or the creature dies). While it is up your warriors, archers, mages, necromancers and Storm Banshees march on a gooblin cave, fighting every gooblin and gooblin building they meet: on a map with painted gooblin paths they march down the path (from where it passes nearest them) to its cave, only ever a cave that still stands, and pick another path when theirs falls; without one they go straight for the nearest standing cave; and then hack at the cave itself: a cave has 10,000 health (`goblin_cave_health`), and when it falls it spawns no more gooblins |
+| A buff on the buff bar (over the creature's health bar) | Cast that creature buff: **Creature Growth** (it grows twice as fast for 2 minutes, shedding yellow sparkles; then a minute's cooldown) or **Flaming Aura** (flames fall from it for 30 seconds and burn every enemy within 10 m for 5 a second). Each costs 1 animus and cannot be cast while it is on (`buff_...` in `balancing.txt`). **Hasty** (1 animus) makes it move twice as fast for 15 seconds, walking, running or flying, with pale wind streaming off it (`hasty_speed`). **Storm Shield** (1 animus, 30 seconds): arrows and other blows from afar do it half the harm, and little white trails swirl round it (`storm_shield_ranged_share`). **Flag Bearer** is on until you click it again: raising the flag costs 5 animus every time and keeping it up 1 animus every 5 minutes (it comes down by itself when the animus runs out or the creature dies). While it is up your warriors, archers, mages, necromancers and Storm Banshees march on a gooblin cave, fighting every gooblin and gooblin building they meet: on a map with painted gooblin paths they march down the path (from where it passes nearest them) to its cave, only ever a cave that still stands, and pick another path when theirs falls; without one they go straight for the nearest standing cave; and then hack at the cave itself: a cave has 10,000 health (`goblin_cave_health`), and when it falls it spawns no more gooblins |
 | Click outside a menu | Close it |
 | Click with a spell in hand | Cast it (Bless and Condemn: click anywhere); Shift+click keeps it in hand |
 | B / Backspace (or the hammer) | Open or close the build menu (1–9 pick the field, the bridge or a building) |
@@ -803,7 +819,7 @@ NeutralVillages/           The owner's build orders for neutral villages (Neutra
   game/goblin_raids.gd     Gooblins spawning at the caves, the nightfall raid, and what the gooblins build
   game/spell_book.gd       Spells: names, costs and hints
   core/texts.gd            Reads Announcements.txt
-  ui/spell_sparkles.gd     The yellow sparkles on the creature's portrait while it can grow
+  ui/spell_sparkles.gd     The yellow sparkles on the creature's paw while it can grow on or has a talent to unlock
   ui/cost_bolts.gd         The red lightning round a spell's cost while Overcast can cast it
   ui/cooldown_fill.gd      The band that rises over a spell's square while it cools down
   editor/editor_mode.gd    The map editor's tools and saving

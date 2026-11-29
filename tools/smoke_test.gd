@@ -1384,19 +1384,24 @@ func _run() -> void:
 		await _wait(0.5)
 		_check(beast.can_grow() and beast.growth_paid == 0 and beast.age == 0.0, "with the animus, it can grow on, but waits to be told")
 		play.hud.update_creature(beast)
-		_check(play.hud._portrait_sparkles.amount > 0.0 and play.hud._portrait.tooltip_text.contains("1 animus"), "its portrait sparkles, and says what growing costs")
+		play.hud.show_creature_menu(true)
+		play.hud.update_creature(beast)
+		_check(play.hud._paw_sparkles.amount > 0.0 and play.hud._creature_grow.visible and play.hud._creature_grow.text.contains("1 animus"),
+			"the paw sparkles, and the Creature menu says what growing costs")
 		play.hud.grow_requested.emit()
 		await _wait(2.0)
 		_check(beast.growth_paid == 1 and village.amount("animus") == 0 and beast.age > 0.0
-			and beast.age <= 0.1 * game.settings.creature_grow_minutes * 60.0 + 0.01, "clicking the portrait pays 1 animus for the first tenth of its growth, and no further")
+			and beast.age <= 0.1 * game.settings.creature_grow_minutes * 60.0 + 0.01, "the Creature menu's Grow pays 1 animus for the first tenth of its growth, and no further")
 		_check(village.knows_spell("bless") and not village.knows_spell("condemn"), "the first growth unlocks Bless")
 		play.hud.update_creature(beast)
-		_check(is_equal_approx(play.hud._growth_bar.paid, 0.1) and play.hud._growth_bar.grown <= 0.11, "the growth bar shows what it has grown and what is paid for")
+		_check(play.hud._creature_growth.text.contains("1 of 10 tenths") and not "_growth_bar" in play.hud,
+			"the Creature menu shows what it has grown and what is paid for (and the growth bar is gone)")
 		village.give("animus", 2.0)
 		_check(beast.pay_for_growth() and beast.growth_paid == 2 and village.amount("animus") == 0, "the second tenth costs 2")
 		_check(village.knows_spell("condemn"), "the next growth unlocks Condemn")
 		play.hud.update_creature(beast)
-		_check(play.hud._portrait_sparkles.amount == 0.0, "no sparkle when it cannot grow on")
+		_check(play.hud._paw_sparkles.amount == 0.0 or beast.talent_points() > 0, "no sparkle when it cannot grow on (and has no talent point)")
+		play.hud.show_creature_menu(false)
 		beast.growth_paid = 10
 		beast.age = age_kept
 		village.resources.animus = float(animus_kept)
@@ -1692,7 +1697,7 @@ func _run() -> void:
 		game.settings.night_darkness = 0.0
 		sky._night = 0.0
 		sky._apply(sky._current)
-		_check(play.hud._portrait != null and play.hud._creature_bars.health[0].mouse_filter == Control.MOUSE_FILTER_STOP, "the creature has a portrait, and its bars can be clicked")
+		_check(play.hud._paw != null and play.hud._creature_bars.health[0].mouse_filter == Control.MOUSE_FILTER_STOP, "the creature has its paw (the Creature menu), and its bars can be clicked")
 		play.hud.creature_focus_requested.emit()
 		_check(Hud.SPELL_SIZE == 36, "the spell bar is half the size")
 
@@ -2084,6 +2089,72 @@ func _run() -> void:
 			and is_equal_approx(beast._top_speed(), pace_before * Balance.num("hasty_speed")) and absf(beast.buff_left("hasty") - Balance.num("buff_seconds_hasty")) < 0.5,
 			"Hasty makes the creature hasty_speed as fast for buff_seconds_hasty, for buff_cost_hasty animus")
 		beast._buffs.clear()
+		# Talents: a point for every tenth of its growth, spent in the Creature menu.
+		var talents_kept := beast.talents.duplicate()
+		var high_kept := beast.talent_high
+		beast.talents.clear()
+		beast.talent_high = 2
+		var other_kind := "demon_eye" if beast.kind != "raven" else "shell_shock"
+		var own: String = TalentBook.for_kind(beast.kind)[0].id
+		play.hud.show_creature_menu(true)
+		play.hud.update_creature(beast)
+		var menu_has := play.hud._talent_buttons.has(own) and not (play.hud._talent_buttons[own] as Button).disabled
+		play.hud.talent_requested.emit(own)
+		_check(menu_has and beast.has_talent(own) and beast.talent_points() == 1 and beast.unlock_talent(other_kind) != "",
+			"a talent point for each tenth of growth unlocks one of its kind's talents in the Creature menu (%s)" % own)
+		play.hud.show_creature_menu(false)
+		# Shell Shock: every shell_shock_damage on its shell lets go chain lightning.
+		if beast.kind == "tortoise":
+			var shocked := WorldPopulator.spawn_villager(game.world_root, game.terrain, beast.global_position + Vector3(12, 0, 0), 0.2, true)
+			shocked.process_mode = Node.PROCESS_MODE_DISABLED
+			shocked.max_hp = 1.0e5
+			shocked.hp = 1.0e5
+			var hp_shell := beast.hp
+			beast.hp = beast.max_hp
+			beast.hiding = true
+			ChainLightning.last_struck.clear()
+			beast.take_hit(Balance.num("shell_shock_damage") * 0.6, null)
+			var early := ChainLightning.last_struck.size()
+			beast.take_hit(Balance.num("shell_shock_damage") * 0.6, null)
+			var struck_first: Node3D = ChainLightning.last_struck[0] if not ChainLightning.last_struck.is_empty() else null
+			_check(early == 0 and struck_first != null and beast._flat(struck_first.global_position, beast.global_position) <= beast._flat(shocked.global_position, beast.global_position) + 0.5,
+				"Shell Shock: shell_shock_damage on its shell lets go chain lightning at the nearest enemy (%d struck)" % ChainLightning.last_struck.size())
+			beast.hiding = false
+			beast.hp = hp_shell
+			shocked.queue_free()
+		# Storm Shield: blows from afar do half the harm, and white trails swirl round it.
+		village.buffs_known["storm_shield"] = true
+		village.resources.animus = 10.0
+		var shield_cast := play.cast_buff("storm_shield")
+		var hp_shield := beast.hp
+		beast.hp = beast.max_hp
+		beast.take_hit(100.0, null, true)
+		var shielded := beast.max_hp - beast.hp
+		beast.hp = beast.max_hp
+		beast.take_hit(100.0, null)
+		var close_blow := beast.max_hp - beast.hp
+		await _wait(0.2)
+		_check(shield_cast == "" and is_equal_approx(shielded, 100.0 * Balance.num("storm_shield_ranged_share")) and is_equal_approx(close_blow, 100.0)
+			and beast._shield_fx != null and beast._shield_fx.visible,
+			"Storm Shield: blows from afar do storm_shield_ranged_share of their harm for buff_seconds_storm_shield, with trails swirling round (%.0f from afar, %.0f close)" % [shielded, close_blow])
+		beast.hp = hp_shield
+		beast._buffs.clear()
+		beast.talents = talents_kept
+		beast.talent_high = high_kept
+		# Wind Gust: blows the gooblins in a wide patch far back and over.
+		var gust_at := village.center + Vector3(30, 0, 0)
+		var gust_goblin := WorldPopulator.spawn_villager(game.world_root, game.terrain, gust_at + Vector3(0, 0, 10), 0.2, true)
+		gust_goblin.max_hp = 1.0e6
+		gust_goblin.hp = 1.0e6
+		var gust_from := gust_goblin.global_position
+		var blown_over := WindGust.cast(gust_at)
+		var fallen_now := gust_goblin._fallen_until > game.now
+		await _wait(3.5)
+		var gust_d := Vector2(gust_goblin.global_position.x - gust_from.x, gust_goblin.global_position.z - gust_from.z).length()
+		_check(SpellBook.index_of("gust") >= 0 and is_equal_approx(Balance.num("spell_cost_gust"), 20.0) and blown_over >= 1 and fallen_now
+			and gust_d > Balance.num("banshee_wind_push") * 1.5,
+			"Wind Gust blows a gooblin gust_width across far back and over (%.0f m)" % gust_d)
+		gust_goblin.queue_free()
 		# In its shell the tortoise heals at shell_regen_share of its rate, even while being hit.
 		if beast.kind == "tortoise":
 			var heal_from := beast.max_hp * 0.5
@@ -2579,6 +2650,28 @@ func _run() -> void:
 		play._found(Vector3(t0.x, game.terrain.get_height(t0.x, t0.y), t0.y), 0)
 		play.creature.growth_paid = 10  # (its growth is paid for, so it grows)
 		var squirrel := play.creature
+		# Forest Fraternity: hurt, the nearest trees come alive as Treants.
+		squirrel.talents["forest_fraternity"] = true
+		var biter := WorldPopulator.spawn_villager(game.world_root, game.terrain, squirrel.global_position + Vector3(4, 0, 0), 0.2, true)
+		var trees_near := 0
+		for node in get_tree().get_nodes_in_group("trees"):
+			if (node as Node3D).global_position.distance_to(squirrel.global_position) < Balance.num("treant_reach"):
+				trees_near += 1
+		squirrel.take_hit(1.0, biter)
+		await _wait(0.5)
+		var treants := get_tree().get_nodes_in_group("treants")
+		var treant_ok := treants.is_empty() or ((treants[0] as Villager).treant and is_equal_approx((treants[0] as Villager).damage, Balance.num("warrior_damage"))
+			and not (treants[0] as Node).is_in_group("people") and (treants[0] as Villager)._speed_scale == Balance.num("treant_speed"))
+		_check((trees_near == 0 or treants.size() == mini(trees_near, roundi(Balance.num("treant_count")))) and treant_ok,
+			"Forest Fraternity: hurt, the squirrel calls the nearest trees to life as Treants (%d of %d trees near)" % [treants.size(), trees_near])
+		var second_call := treants.size()
+		squirrel.take_hit(1.0, biter)
+		await _wait(0.2)
+		_check(get_tree().get_nodes_in_group("treants").size() <= second_call, "and not again for fraternity_seconds")
+		if is_instance_valid(biter):
+			biter.queue_free()
+		squirrel.hp = squirrel.max_hp
+		squirrel.talents.clear()
 		_check(squirrel.kind == "squirrel" and squirrel.size < 0.16 and is_equal_approx(squirrel.scale.x, squirrel.size), "the squirrel starts at 15%% of its size (%.2f)" % squirrel.size)
 		squirrel.move_to(squirrel.global_position + Vector3(6, 0, 6))
 		await _wait(60.0)
@@ -3004,6 +3097,17 @@ func _run() -> void:
 		var casting: bool = not raven._current().is_empty() and raven._current()[0] == "Cast"
 		_check(casting and Vector2(hand_out.x - raven.global_position.x, hand_out.z - raven.global_position.z).length() > 2.0,
 			"the raven puts out its right hand to cast a spell (Cast)")
+		WindGust.cast(raven.global_position)
+		_check(raven.buff_on("tailwind") and is_equal_approx(raven.haste_factor(), Balance.num("gust_raven_speed")),
+			"Wind Gust cast at the raven gives it a tailwind: gust_raven_speed as fast")
+		raven._buffs.clear()
+		raven.talents["demon_eye"] = true
+		raven.mind.knowledge["rain"] = 0.0
+		raven.mind.watch_spell("rain", raven.global_position + Vector3(20, 0, 0), true)
+		var far_learned := raven.mind.learned("rain")
+		raven.mind.knowledge["roots"] = 0.0
+		raven.mind.watch_spell("roots", raven.global_position + Vector3(Balance.num("demon_eye_range") + 20.0, 0, 0), true)
+		_check(far_learned and not raven.mind.learned("roots"), "Demon Eye: the raven learns at once a spell cast near it, even an enemy's (not one far off)")
 		await _wait(1.5)
 		raven.target = raven.global_position + Vector3(60.0, 0.0, 0.0)
 		raven.has_target = true

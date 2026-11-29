@@ -154,6 +154,8 @@ static func find_giants() -> void:
 				GIANTS["%s %s" % [title, key.trim_prefix(kind + "_").replace("_", " ")]] = key
 				ALT_MODELS[key] = [kind, CREATURE_DIR + file]
 	GIANTS["Balrog"] = "balrog"
+	# (0.70: the raven in the game's cel shading, walking only, to compare.)
+	GIANTS["RavenCellShade"] = "raven_cel"
 
 
 func _ready() -> void:
@@ -203,6 +205,10 @@ func _spawn_giant(kind: String, pos: Vector3, facing: float) -> Creature:
 	var g: Creature
 	if kind == "balrog":
 		g = Balrog.new()
+	elif kind == "raven_cel":
+		var cel := RavenGiant.new()
+		cel.cel_shade = true
+		g = cel
 	elif ALT_MODELS.has(kind):
 		g = Creature.new()
 		g.kind = ALT_MODELS[kind][0]

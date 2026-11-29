@@ -35,6 +35,17 @@ static func grey_image(id: String) -> Image:
 	return _made[key]
 
 
+## The grey sign with a red X across it: a spell that cannot be cast here.
+static func blocked_image(id: String) -> Image:
+	var key := id + "_blocked"
+	if not _made.has(key):
+		var img := (grey_image(id) as Image).duplicate() as Image
+		_shape(img, func(p: Vector2) -> float: return _segment(p, Vector2(9, 9), Vector2(39, 39)) - 2.6, Color(0.92, 0.1, 0.08))
+		_shape(img, func(p: Vector2) -> float: return _segment(p, Vector2(39, 9), Vector2(9, 39)) - 2.6, Color(0.92, 0.1, 0.08))
+		_made[key] = img
+	return _made[key]
+
+
 static func hotspot() -> Vector2:
 	return Vector2(SIZE, SIZE) * 0.5
 

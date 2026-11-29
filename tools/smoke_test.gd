@@ -67,11 +67,10 @@ func _run() -> void:
 	game.settings.magicko_rate = 30.0
 	# The test's timings were made with a 24-minute day and night.
 	game.settings.day_minutes = 16.0
-	# (The test's villages are far bigger than a real one: at 0.61's 3 m of
-	# influence a villager they would cover the island, and leave the
-	# goblins nowhere to build. The influence it was made with.)
-	game.settings.influence_start = 45.0
-	game.settings.influence_per_person = 1.0
+	# (The test's villages are far bigger than a real one, so their influence
+	# would cover the island and leave the gooblins nowhere to build: about
+	# the influence it was made with, 222 m for its 177 villagers.)
+	game.settings.influence_start = 7.5
 	game.settings.night_minutes = 8.0
 	# Goblins spawn and build as they used to, for the raid checks.
 	game.settings.goblin_rate = 2.0
@@ -1730,14 +1729,40 @@ func _run() -> void:
 		_check(beast.mind.action_sentence("eat", {"enemy": "goblin", "battle": true}).begins_with("The creature ate a goblin"),
 			"the creature's action is told in the sentence from Actions.csv (%s)" % beast.mind.action_sentence("eat", {"enemy": "goblin", "battle": true}))
 		_check(not CreatureMind.all_actions().has("run") and not CreatureMind.all_actions().has("fly"), "running and flying are not blessed or cursed")
+		# Sounds: none until there is a file; each fades with the camera's
+		# distance, half at its distance scale, gone at three times it.
+		var tone := AudioStreamWAV.new()
+		tone.format = AudioStreamWAV.FORMAT_8_BITS
+		tone.mix_rate = 11025
+		var quiet := PackedByteArray()
+		quiet.resize(2205)
+		tone.data = quiet
+		var cam_at := Game.camera_rig.camera.global_position
+		var no_file := Sound.play("chop", cam_at)
+		Sound.extra["chop"] = [tone]
+		Sound.extra["fireball_explode"] = [tone]
+		var near_chop := Sound.play("chop", cam_at + Vector3(0, 0, 5))
+		var far_chop := Sound.play("chop", cam_at + Vector3(0, 0, Sound.settings("chop").scale * 3.2))
+		var far_boom := Sound.play("fireball_explode", cam_at + Vector3(0, 0, Sound.settings("chop").scale * 3.2))
+		_check(no_file == null and near_chop != null and far_chop == null and far_boom != null
+			and is_equal_approx(Sound.gain(50.0, 50.0), 0.5) and Sound.gain(150.0, 50.0) == 0.0 and is_equal_approx(Sound.gain(0.0, 50.0), 1.0)
+			and Sound.gain(80.0, 50.0) < Sound.gain(60.0, 50.0) and is_equal_approx(Sound.settings("fireball_explode").scale, 400.0) and Sound.settings("chop").voices == 4,
+			"sounds play only once they have a file, at half their volume at their distance scale (Sounds.txt) and none at three times it")
+		Sound.extra.clear()
 		# Other spells: in hand, then cast with a click inside the influence.
 		var fireball := SpellBook.index_of("fireball")
 		play._spell_key(fireball)
 		_check(play._armed == fireball and SpellCursors.image("fireball").get_size() == Vector2i(SpellCursors.SIZE, SpellCursors.SIZE), "a spell in hand turns the pointer into its sign")
 		var magicko_then := village.amount("magicko")
 		play._cursor_hit = village.center + Vector3(village.influence() + 30.0, 0, 0)
+		play._update_spell_cursor()
+		var x_mark := SpellCursors.blocked_image("fireball").get_pixel(12, 12)
+		var crossed := play._cursor_grey and x_mark.r > 0.7 and x_mark.g < 0.3
 		play._click_spell()
-		_check(village.amount("magicko") == magicko_then, "spells cannot be cast outside the village's influence")
+		_check(village.amount("magicko") == magicko_then and crossed and play._armed == -1 and play._shake_left > 0.0,
+			"outside the influence the pointer gets a red X, and a click there shakes it and puts the spell away")
+		await _wait(1.0)
+		_check(play._shake_left <= 0.0, "then it is the ordinary pointer again")
 		play._disarm()
 		_check(Balance.num("lightning_jumps") >= 1.0, "chain lightning jumps lightning_jumps times (%d)" % roundi(Balance.num("lightning_jumps")))
 		_check(SpellBook.SPELLS[SpellBook.index_of("condemn")].name == "Condemn" and SpellBook.index_of("curse") == -1, "Curse is now called Condemn")
@@ -2856,7 +2881,8 @@ func _run() -> void:
 			var balrog := fiends[0] as Balrog
 			var bones_then := play.village.amount("bones")
 			_check(balrog.size < 0.16 and balrog.hostile and absf(balrog.max_hp - Balance.num("balrog_health") * 0.3) < 5.0, "the balrog starts at 15%% of its size (%.2f)" % balrog.size)
-			_check(balrog._top_speed() < 2.6 and balrog._top_speed() > 2.0, "the balrog is a little slower than a marching goblin")
+			var pace_all := Balance.num("move_speed")
+			_check(balrog._top_speed() < 2.6 * pace_all and balrog._top_speed() > 2.0 * pace_all, "the balrog is a little slower than a marching goblin")
 			play.raids.start_raid()
 			_check(not balrog.raiding, "a growing balrog stays at its cave during a raid")
 			play.raids.end_raid()
@@ -3094,10 +3120,10 @@ func _run() -> void:
 				if file.begins_with(kind + "_alt") and file.ends_with(".glb"):
 					alt_files += 1
 		_check(env != null and every and TestEnvironment.ALT_MODELS.size() == alt_files
-			and TestEnvironment.GIANTS.size() == Creature.SPECIES.size() + 1 + alt_files,
+			and TestEnvironment.GIANTS.size() == Creature.SPECIES.size() + 2 + alt_files and TestEnvironment.GIANTS.has("RavenCellShade"),
 			"every giant, and every other model of one, is in the test environment by itself (%s)" % ", ".join(TestEnvironment.GIANTS.keys()))
 		env._fight_picks[0].selected = 0
-		env._fight_picks[1].selected = TestEnvironment.GIANTS.size() - 1
+		env._fight_picks[1].selected = TestEnvironment.GIANTS.keys().find("Balrog")
 		env._start_fight()
 		var fighters := env._giants.duplicate()
 		for k in 25:

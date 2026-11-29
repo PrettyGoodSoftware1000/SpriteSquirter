@@ -86,7 +86,6 @@ const SETTING_SLIDERS := [
 	["construction_rate", "Construction rate", 0.25, 10.0, 0.25, "x"],
 	["training_time", "Training time", 0.1, 3.0, 0.1, "x"],
 	["influence_start", "Starting influence", 0.0, 150.0, 2.5, "m"],
-	["influence_per_person", "Influence per person", 0.0, 5.0, 0.25, "m"],
 	["night_darkness", "Night darkness", -150.0, 90.0, 5.0, "%"],
 	["starve_per_minute", "Starvation deaths", 0.0, 30.0, 0.5, "/min"],
 ]

@@ -85,6 +85,11 @@ var _wall_flash := 0.0
 ## True while the spell in hand points outside the village's influence
 ## (the pointer is grey, and the wall shows).
 var _cursor_grey := false
+## A spell clicked outside the influence: the pointer (the spell's sign with
+## its red X) shakes this much longer, then turns back into the pointer.
+var _shake_left := 0.0
+var _shake_id := ""
+const CURSOR_SHAKE_SECONDS := 0.45
 
 # The wheat field being drawn: dragged out from one corner to the other.
 var _field_dragging := false
@@ -296,6 +301,7 @@ func _process(delta: float) -> void:
 	_update_ring()
 	_update_ghost()
 	_update_spell_cursor()
+	_update_cursor_shake(delta)
 	_update_wall()
 	var tip := _goblin_tip() if not _choosing else ""
 	if tip == "" and not _choosing:
@@ -1141,6 +1147,7 @@ func _judge(index: int) -> void:
 	if not _pay_for(index):
 		return
 	var blessing: bool = SpellBook.SPELLS[index].id == "bless"
+	Sound.play("spell_bless" if blessing else "spell_condemn", creature.global_position)
 	Game.effects.spawn_judgement(creature.global_position + Vector3.UP * 4.0 * creature.size, creature.size, blessing)
 	hud.set_hint(creature.mind.judge(1 if blessing else -1))
 
@@ -1157,6 +1164,10 @@ func _cast(index: int) -> void:
 	if not village.in_territory(target):
 		hud.set_hint("Spells can only be cast inside your village's influence (the wall of light).")
 		_wall_flash = 1.5
+		# The spell fails: the pointer shakes its head and the spell is put away.
+		_shake_id = spell.id
+		_disarm()
+		_shake_left = CURSOR_SHAKE_SECONDS
 		return
 	var building_site: ConstructionSite = null
 	if spell.id == "gnomes":
@@ -1178,6 +1189,7 @@ func _cast(index: int) -> void:
 		return
 	if not _pay_for(index):
 		return
+	Sound.play("spell_" + str(spell.id), target)
 	if creature:
 		creature.mind.watch_spell(spell.id, target)
 	match spell.id:
@@ -1318,8 +1330,24 @@ func _update_wall() -> void:
 		_wall.show_at(village.center, village.influence())
 
 
+## A failed spell's pointer shakes from side to side, dying away, then is the
+## ordinary pointer again.
+func _update_cursor_shake(delta: float) -> void:
+	if _shake_left <= 0.0:
+		return
+	_shake_left -= delta
+	if _shake_left <= 0.0 or _armed >= 0:
+		_shake_left = 0.0
+		if _armed < 0:
+			Input.set_custom_mouse_cursor(null)
+		return
+	var fade := _shake_left / CURSOR_SHAKE_SECONDS
+	var off := Vector2(sin((CURSOR_SHAKE_SECONDS - _shake_left) * 55.0) * 6.0 * fade, 0.0)
+	Input.set_custom_mouse_cursor(SpellCursors.blocked_image(_shake_id), Input.CURSOR_ARROW, SpellCursors.hotspot() + off)
+
+
 ## With a spell in hand (not Bless or Condemn, cast anywhere), the pointer
-## turns grey outside the village's influence, and the wall shows.
+## turns grey with a red X outside the village's influence, and the wall shows.
 func _update_spell_cursor() -> void:
 	var grey := false
 	if _armed >= 0 and not _is_judgement(_armed) and village.founded:
@@ -1329,7 +1357,7 @@ func _update_spell_cursor() -> void:
 	_cursor_grey = grey
 	if _armed >= 0:
 		var id: String = SpellBook.SPELLS[_armed].id
-		Input.set_custom_mouse_cursor(SpellCursors.grey_image(id) if grey else SpellCursors.image(id), Input.CURSOR_ARROW, SpellCursors.hotspot())
+		Input.set_custom_mouse_cursor(SpellCursors.blocked_image(id) if grey else SpellCursors.image(id), Input.CURSOR_ARROW, SpellCursors.hotspot())
 
 
 ## What the box by the pointer says over a goblin cave (how fast it

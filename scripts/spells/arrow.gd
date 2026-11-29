@@ -29,6 +29,7 @@ func launch(from: Vector3, target: Node3D, caster: Node3D, damage: float) -> voi
 	_target = target
 	_caster = caster
 	_damage = damage
+	Sound.play("arrow_shot", from)
 
 
 func _ready() -> void:

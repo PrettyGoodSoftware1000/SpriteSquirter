@@ -81,7 +81,7 @@ func _process(delta: float) -> void:
 		State.RUN:
 			var to := _spot - global_position
 			to.y = 0.0
-			var step := Balance.num("gnome_speed") * delta
+			var step := Balance.num("gnome_speed") * Balance.num("move_speed") * delta
 			if to.length() <= step:
 				global_position = Vector3(_spot.x, terrain.get_height(_spot.x, _spot.z), _spot.z)
 				state = State.BUILD

@@ -1213,10 +1213,21 @@ func _crowded(p: Vector3, tree: SceneTree) -> bool:
 
 
 ## How far the village's influence reaches from its centre:
-## Game.settings.influence_start, and influence_per_person more for every
-## villager. Buildings go up, and the player's spells are cast, inside it.
+## Game.settings.influence_start, and more for every villager, less for
+## each the more there are (0.70): Balance "influence_first" metres each for
+## the first "influence_first_people", "influence_second" each up to
+## "influence_second_people", and "influence_after" each after that.
+## Buildings go up, and the player's spells are cast, inside it.
 func influence() -> float:
-	return Game.settings.influence_start + Game.settings.influence_per_person * population()
+	return Game.settings.influence_start + influence_from_people(population())
+
+
+## Metres of influence `people` villagers add (see influence()).
+static func influence_from_people(people: int) -> float:
+	var first := roundi(Balance.num("influence_first_people"))
+	var second := maxi(roundi(Balance.num("influence_second_people")), first)
+	var n := maxi(people, 0)
+	return mini(n, first) * Balance.num("influence_first") 		+ clampi(n - first, 0, second - first) * Balance.num("influence_second") 		+ maxi(n - second, 0) * Balance.num("influence_after")
 
 
 ## True where the village may put up a building, or the player cast a spell.
@@ -1738,6 +1749,7 @@ func _update_storm_spires(delta: float) -> void:
 			continue
 		give("storm_essence", -cost, false)
 		_spire_ready[b] = Game.now + Balance.num("storm_lightning_seconds")
+		Sound.play(["spire_lightning", "spell_lightning"], b.global_position)
 		ChainLightning.cast(foe.global_position, 0.0)
 		if is_instance_valid(Game.creature) and Game.creature.mind != null:
 			Game.creature.mind.watch_spell("lightning", b.global_position, true)

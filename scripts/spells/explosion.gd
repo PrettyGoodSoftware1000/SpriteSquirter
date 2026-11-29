@@ -14,6 +14,7 @@ static func detonate(pos: Vector3, radius: float, friendly := 1.0, hostile := fa
 	var terrain := Game.terrain
 	Game.effects.spawn_explosion(pos, radius)
 	Game.shake(1.2, pos)
+	Sound.play("fireball_explode", pos)
 
 	# Dig a crater only when the blast is close to the ground.
 	var ground := terrain.get_height(pos.x, pos.z)

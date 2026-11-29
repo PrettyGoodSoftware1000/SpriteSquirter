@@ -1,0 +1,97 @@
+# Sound effects
+#
+# The game plays a sound for each of the things below as it happens. Nothing
+# is heard (or even set up) until there is a file for it.
+#
+# Where the files go: the "sounds" folder next to this file (make it if it is
+# not there yet). Name each file after its sound's id below:
+#     sounds/chop.ogg
+# .ogg, .wav and .mp3 all work. For several takes of the same sound, picked
+# at random each time, number them:
+#     sounds/chop_1.ogg   sounds/chop_2.ogg   sounds/chop_3.ogg
+# or put them all in a folder named after the id:
+#     sounds/chop/any_name.ogg   sounds/chop/another.ogg
+# (Open the project in Godot once after adding files, so it imports them.)
+#
+# Each line below:   id = distance scale, volume, voices
+#   distance scale   metres from the camera at which the sound is at half
+#                    its volume. It gets quieter smoothly from there and is
+#                    gone entirely at 3 times this distance. A big number
+#                    (a fireball's 400) is heard almost wherever the camera
+#                    is; a small one (an axe's 30) only when the camera is
+#                    close. (The camera is about 85 m from the ground it
+#                    looks at, at the zoom a game starts at; nearer zoomed in.)
+#   volume           how loud, as a share of the file's own loudness
+#   voices           the most of this sound playing at once (the rest are
+#                    skipped), so a big raid does not drown everything
+# Leave out the volume or voices for 100% and 6. A sound with no line here
+# gets a distance scale of 60 m.
+#
+# Ids with a fallback: when the first id has no file, the next is used (for
+# example the creature's spells fall back to the player's spell sounds).
+
+# --- Work ---------------------------------------------------------------------
+chop = 30, 80%, 4                   # a villager's axe biting into a tree (each swing)
+pick_hit = 30, 80%, 4               # a mining pick hitting rock (each swing)
+build_hammer = 35, 80%, 4           # a worker hammering at a building going up (each swing)
+tree_fall = 120, 100%, 3            # a tree falling down (felled, blown up or stamped on)
+
+# --- Fighting -------------------------------------------------------------------
+goblin_hit = 45, 80%, 6             # a gooblin hitting something in melee (each blow)
+arrow_shot = 40, 70%, 6             # an arrow loosed (archers, Fey Archers, gooblin archers)
+goblin_chatter = 25, 70%, 3         # gooblins muttering, now and then (close up only)
+scream = 70, 90%, 3                 # a villager screaming: catching fire, or killed
+
+# --- Fire ---------------------------------------------------------------------
+burning = 60, 70%, 6                # a building or tree on fire (plays over and over until it is out)
+
+# --- Spells cast (by the player, at where it is cast) ---------------------------
+spell_fireball = 300, 100%, 2
+spell_rain = 300, 100%, 2
+spell_roots = 300, 100%, 2
+spell_lightning = 300, 100%, 2
+spell_blood = 300, 100%, 2          # Blood Sacrifice
+spell_bless = 300, 100%, 2          # Bless (at the creature)
+spell_condemn = 300, 100%, 2        # Condemn (at the creature)
+spell_gnomes = 300, 100%, 2         # Gnomish Subcontractors
+spell_fey = 300, 100%, 2            # Kinky Fey Stuff
+spell_charm = 300, 100%, 2          # Charm Offensive
+spell_gust = 300, 100%, 2           # Wind Gust
+
+# --- Spells cast by others (each falls back to the player's spell sound) ---------
+creature_spell_fireball = 250, 100%, 2   # the creature casting (at the creature); falls back to spell_fireball
+creature_spell_rain = 250, 100%, 2
+creature_spell_roots = 250, 100%, 2
+creature_spell_lightning = 250, 100%, 2
+creature_spell_blood = 250, 100%, 2
+balrog_fireball = 300, 100%, 2      # the balrog spitting fire; falls back to spell_fireball
+spire_lightning = 250, 100%, 2      # a Storm Spire striking; falls back to spell_lightning
+banshee_wind = 120, 80%, 3          # a Storm Banshee's gust
+
+# --- Spell effects -----------------------------------------------------------------
+fireball_explode = 400, 100%, 4     # a fireball (anyone's) exploding: heard almost always
+lightning_jump = 250, 90%, 6        # each jump of chain lightning (anyone's)
+
+# --- The creatures' footsteps ---------------------------------------------------------
+# By kind and size: step_<kind>_small (under 40% grown), step_<kind>_medium
+# (under 75%), step_<kind>_large; when there is no file for that, step_<kind>,
+# then step_creature for any creature. The kinds: tortoise, squirrel, raven,
+# balrog. The game also plays small creatures' steps higher and quieter, big
+# ones' deeper and louder.
+step_tortoise_small = 60, 80%, 4
+step_tortoise_medium = 110, 90%, 4
+step_tortoise_large = 180, 100%, 4
+step_tortoise = 150, 100%, 4
+step_squirrel_small = 50, 70%, 4
+step_squirrel_medium = 90, 80%, 4
+step_squirrel_large = 150, 90%, 4
+step_squirrel = 120, 90%, 4
+step_raven_small = 50, 70%, 4
+step_raven_medium = 90, 80%, 4
+step_raven_large = 150, 90%, 4
+step_raven = 120, 90%, 4
+step_balrog_small = 70, 80%, 4
+step_balrog_medium = 130, 90%, 4
+step_balrog_large = 200, 100%, 4
+step_balrog = 180, 100%, 4
+step_creature = 150, 100%, 4

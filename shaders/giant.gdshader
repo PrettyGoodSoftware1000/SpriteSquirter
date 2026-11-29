@@ -12,10 +12,25 @@ uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic;
 uniform float glow = 1.6;
 uniform float glow_from = 0.55;
 uniform float glow_saturation = 0.55;
+// The texture brightened and its colour strengthened (1 = as painted): a
+// dark painted model reads too dark in the flat toon light.
+uniform float brighten = 1.0;
+uniform float saturate = 1.0;
+// Flattens the painted colours into this many steps of brightness (0: as
+// painted), so a detailed painting reads like the game's flat paint.
+uniform float posterize = 0.0;
 
 void fragment() {
 	vec4 tex = texture(albedo_tex, UV);
-	vec3 c = tex.rgb;
+	vec3 c = tex.rgb * brighten;
+	float grey = dot(c, vec3(0.299, 0.587, 0.114));
+	c = max(mix(vec3(grey), c, saturate), vec3(0.0));
+	if (posterize > 0.5) {
+		float v = max(c.r, max(c.g, c.b));
+		float vs = pow(v, 1.0 / 2.2);
+		float stepped = pow(floor(vs * posterize + 0.5) / posterize, 2.2);
+		c *= v > 0.0001 ? stepped / v : 0.0;
+	}
 	float top = max(c.r, max(c.g, c.b));
 	float low = min(c.r, min(c.g, c.b));
 	float sat = top > 0.001 ? (top - low) / top : 0.0;

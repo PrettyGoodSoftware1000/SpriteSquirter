@@ -231,6 +231,8 @@ var charmed_until := 0.0
 ## twice as fast as an archer, who flies about and lands now and then.
 var fey := false
 var fey_archer := false
+## A gooblin chatters this often each time it thinks (2.5 times a second).
+const CHATTER_CHANCE := 0.02
 ## How far from a goblin cave's middle its attackers stand (it is big).
 const CAVE_REACH := 9.0
 ## A Storm Banshee (trained at a Storm Spire): a winged villager in purple
@@ -1783,7 +1785,17 @@ func _update_job(delta: float) -> void:
 	elif target_3d and job != "food":
 		var to := target_3d.global_position - global_position
 		rotation.y = lerp_angle(rotation.y, atan2(to.x, to.z), minf(1.0, delta * 8.0))
+	var swing_was := _work_phase
 	_work_phase += delta * 7.0
+	# (A blow at the bottom of each swing: Sound.)
+	if floorf((swing_was - PI * 1.5) / TAU) != floorf((_work_phase - PI * 1.5) / TAU):
+		match job:
+			"lumber":
+				Sound.play("chop", global_position)
+			"stone":
+				Sound.play("pick_hit", global_position)
+			"build":
+				Sound.play("build_hammer", global_position)
 	if is_instance_valid(my_village()):
 		my_village().work(self, delta)
 
@@ -2461,6 +2473,7 @@ func storm_wind(dir: Vector3) -> int:
 			g.knock_over(dir, Balance.num("banshee_wind_push"))
 			hit += 1
 	WindGust.burst(global_position + Vector3.UP * 1.2, dir, reach, half)
+	Sound.play("banshee_wind", global_position)
 	return hit
 
 
@@ -2691,6 +2704,9 @@ func _think() -> void:
 		if rival != null:
 			_engage(rival)
 		return
+	if goblin and not ogre and randf() < CHATTER_CHANCE:
+		# (Heard only close to: see Sounds.txt.)
+		Sound.play("goblin_chatter", global_position)
 	if goblin and not raiding and flag_up() and not (state == State.FIGHT and _foe_ok()):
 		# At home with the village's fighters marching on it: it fights back.
 		var intruder := _nearest_villager(AGGRO)
@@ -2959,6 +2975,8 @@ func _update_fight(delta: float) -> void:
 	rotation.y = lerp_angle(rotation.y, atan2(to.x, to.z), minf(1.0, delta * 10.0))
 	if _attack_timer <= 0.0:
 		_attack_timer = GOBLIN_ATTACK_SECONDS if goblin else ATTACK_SECONDS
+		if goblin:
+			Sound.play("goblin_hit", global_position)
 		if building:
 			# Buildings are tough: goblins only chip at them.
 			building.damage(damage * 0.5, global_position, 3.0)
@@ -3067,6 +3085,8 @@ func _choose_wander_target() -> void:
 ## slow, and a sheer cliff cannot be climbed. Returns true when arrived or
 ## blocked.
 func _move_towards(goal: Vector3, speed: float, delta: float) -> bool:
+	# (Everything moves Balance "move_speed" as fast.)
+	speed *= Balance.num("move_speed")
 	var to := goal - global_position
 	to.y = 0.0
 	var dist := to.length()
@@ -3258,7 +3278,7 @@ func _animate(delta: float) -> void:
 	var stride := 0.0
 	var lift := 0.0
 	if _moving:
-		_phase += delta * (17.0 if panicking else 8.5)
+		_phase += delta * (17.0 if panicking else 8.5) * Balance.num("move_speed")
 		stride = sin(_phase) * (0.9 if panicking else 0.55)
 		lift = cos(_phase)
 		_body.position.y = absf(lift) * 0.05
@@ -3424,6 +3444,8 @@ func catch_fire() -> void:
 		return
 	_working = false
 	state = State.BURNING
+	if not goblin and not skeleton:
+		Sound.play("scream", global_position)
 	_timer = randf_range(3.0, 5.0)
 	_set_burn(0.3)
 	_fire = FireEmitter.new()
@@ -3566,7 +3588,10 @@ func _set_tint(color: Color) -> void:
 func _die(charred: bool) -> void:
 	if state == State.DEAD:
 		return
+	var was := state
 	state = State.DEAD
+	if not goblin and not skeleton and was != State.BURNING:
+		Sound.play("scream", global_position)
 	for group in ["villagers", "people", "goblins", "ogres", "raiders", "soldiers", "wizards", "archers", "necromancers", "banshees", "skeletons"]:
 		remove_from_group(group)
 	if is_instance_valid(village):

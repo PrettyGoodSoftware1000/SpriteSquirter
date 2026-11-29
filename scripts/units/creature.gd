@@ -422,7 +422,7 @@ func _top_speed() -> float:
 	# (The tortoise drags its feet when it has no stamina left.)
 	var weary := 0.5 if _tired and _spec.get("shell", false) else 1.0
 	var burst := 1.0 + Balance.num("shell_burst_speed") if Game.now < _burst_until else 1.0
-	return max_speed * lerpf(0.5, 1.0, size) * (ALERT_SPEED if _alert else 1.0) * weary * burst * haste_factor()
+	return max_speed * lerpf(0.5, 1.0, size) * (ALERT_SPEED if _alert else 1.0) * weary * burst * haste_factor() * Balance.num("move_speed")
 
 
 ## Hasty (the buff): Balance "hasty_speed" times as fast while it is on;
@@ -1146,7 +1146,7 @@ func _update_flight(delta: float) -> void:
 			var want := atan2(to.x, to.z)
 			heading = rotate_toward(heading, want, turn_speed * 2.2 * delta)
 			var facing := cos(angle_difference(heading, want))
-			var top := max_speed * lerpf(0.5, 1.0, size) * Balance.num("raven_fly_speed") * haste_factor()
+			var top := max_speed * lerpf(0.5, 1.0, size) * Balance.num("raven_fly_speed") * haste_factor() * Balance.num("move_speed")
 			# Slow until it is off the ground, and again as it comes in.
 			desired_speed = top * clampf(facing, 0.15, 1.0) * clampf(dist / (cruise * 1.5 + 2.0), 0.2, 1.0) * clampf(_alt / (cruise * 0.4) + 0.25, 0.25, 1.0)
 	speed = move_toward(speed, desired_speed, 7.0 * delta)
@@ -1560,6 +1560,7 @@ func _side(k: int) -> float:
 
 
 func _on_footfall(pos: Vector3) -> void:
+	_step_sound(pos)
 	# (The raven's wings dip with the jolt; see _spread_wings().)
 	_wing_bob_v -= WING_BOUNCE_KICK
 	Game.effects.spawn_dust(pos, 1.4 * size)
@@ -1590,6 +1591,15 @@ func _on_footfall(pos: Vector3) -> void:
 
 
 # --- Fighting goblins ---------------------------------------------------------
+
+## A footstep's sound: "step_<kind>_small", "_medium" or "_large" for how
+## big it is (under 40% grown, under 75%, or more), else "step_<kind>",
+## else "step_creature"; deeper and louder the bigger it is.
+func _step_sound(pos: Vector3) -> void:
+	var band := "small" if size < 0.4 else ("medium" if size < 0.75 else "large")
+	Sound.play(["step_%s_%s" % [kind, band], "step_" + kind, "step_creature"], pos,
+		{"pitch": lerpf(1.35, 0.85, size), "volume": lerpf(0.45, 1.0, size)})
+
 
 ## Villagers this creature's feet and stomps leave alone.
 func _spares(v: Villager) -> bool:

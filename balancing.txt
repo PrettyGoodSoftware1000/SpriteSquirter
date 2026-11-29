@@ -217,6 +217,17 @@ buff_cost_flag = 5                  # Flag Bearer: animus to raise the flag (eve
 buff_upkeep_flag = 1                # ...and this much animus to keep it up...
 buff_upkeep_seconds_flag = 300      # ...every this many seconds (it comes down when the animus runs out)
 buff_cooldown_flag = 0
+# --- Influence (0.70): each villager adds less, the more there are --------------
+# (The dev menu's Starting influence comes first.)
+influence_first_people = 25         # the first this many villagers...
+influence_first = 2                 # ...add this many metres each,
+influence_second_people = 50        # up to this many...
+influence_second = 1.5              # ...this many each,
+influence_after = 1                 # and every one after that this many
+
+# --- Movement (0.70) -------------------------------------------------------------
+move_speed = 125%                   # everything walks, runs and flies this much as fast (villagers, gooblins, the creatures, the balrog, bats, gnomes)
+
 # --- Talents (0.67): one talent point for every tenth of the creature's growth --
 talent_cost = 1                     # talent points a talent costs (in the Creature menu)
 fraternity_seconds = 120            # Forest Fraternity (squirrel): no more often than this, when it is hurt...

@@ -175,7 +175,7 @@ func _hungry() -> bool:
 
 
 func _top_speed() -> float:
-	return Balance.num("balrog_speed")
+	return Balance.num("balrog_speed") * Balance.num("move_speed")
 
 
 func _rival() -> Creature:
@@ -628,6 +628,7 @@ func _try_fireball() -> void:
 	var watcher := Game.creature
 	if is_instance_valid(watcher) and watcher != self and watcher.mind != null:
 		watcher.mind.watch_spell("fireball", global_position, true)
+	Sound.play(["balrog_fireball", "spell_fireball"], global_position)
 	var fb := Fireball.new()
 	fb.hostile = true
 	fb.power = Balance.num("balrog_fireball_power")

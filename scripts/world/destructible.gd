@@ -21,6 +21,8 @@ var is_building := true
 var is_ghost := false
 
 var burning := false
+## The crackle of its fire while it burns (Sound.loop()).
+var _burn_sound: Node
 var destroyed := false
 
 var _burn_time := 0.0
@@ -82,6 +84,7 @@ func ignite() -> void:
 	if burning or destroyed or is_ghost or Game.fire.is_wet(global_position):
 		return
 	burning = true
+	_burn_sound = Sound.loop("burning", self)
 	# A building that was put out and catches fire again keeps its old damage.
 	_spread_timer = randf_range(1.0, 2.0)
 	_geometry.clear()
@@ -118,6 +121,7 @@ func extinguish() -> void:
 	if not burning or destroyed:
 		return
 	burning = false
+	Sound.stop(_burn_sound)
 	set_process(false)
 	for f in _fires:
 		if is_instance_valid(f):
@@ -166,6 +170,9 @@ func shatter(from: Vector3, force: float, quiet := false) -> void:
 	if destroyed:
 		return
 	destroyed = true
+	Sound.stop(_burn_sound)
+	if not is_building and not is_ghost:
+		Sound.play("tree_fall", global_position)
 	_unblock_paths()
 	for group in ["destructibles", "grounded", "buildings", "trees", "player_buildings", "neutral_buildings"]:
 		remove_from_group(group)

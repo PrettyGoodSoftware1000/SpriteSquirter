@@ -22,6 +22,14 @@
   Crystal tower, Tall house. A new building gets a new asset name and a
   line in `Names.txt`.
 
+## Sounds
+
+- Everything in the game that makes a sound calls `Sound.play(id, where)`
+  (or `Sound.loop` for something that goes on), and `Sounds.txt` lists
+  every id with its distance scale. The owner makes the sound files and
+  puts them in `sounds/`; never generate or add sounds. A new sound event
+  gets an id and a line in `Sounds.txt`.
+
 ## Announcements
 
 - Every line of text the game announces (the messages in the middle of

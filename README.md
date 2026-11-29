@@ -78,8 +78,10 @@ starts; they carry over into it.
    building, and place its outline (**R** rotates it) anywhere inside your
    village's **influence**: a wall of light shows its edge while you place
    a building, or hold the mouse over a Storehouse. It reaches 22.5 m from
-   the start location and 3 m further for every villager (82.5 m with the
-   20 villagers a village starts with; both in the dev menu). The cost is paid up
+   the start location (the dev menu's Starting influence) and further for
+   every villager, less the more there are: 2 m each for the first 25,
+   1.5 m each up to 50, and 1 m each after that (62.5 m with the 20
+   villagers a village starts with; `influence_...` in `balancing.txt`). The cost is paid up
    front and the villagers come and build it: up to 5 work on each
    building (your **Builders** first, then unassigned Workers), and a
    second building gets 5 of its own. The
@@ -479,7 +481,9 @@ starts; they carry over into it.
    dripping blood for Blood Sacrifice. Click to cast it (Shift+click casts
    and keeps it in hand); press the key again, right-click or Esc to put
    it away. Bless and Condemn are cast by pressing their key twice in a
-   row, no click needed. Spells only work inside your village's influence, and a
+   row, no click needed. Spells only work inside your village's influence:
+   with a spell in hand outside it the pointer turns grey with a red X,
+   and a click there shakes it and puts the spell away. A
    fireball that flies out of it fizzles out. After it is cast a spell
    **cools down** (`spell_cooldown_...` in `balancing.txt`) and cannot be
    cast again until it has. Meanwhile a see-through band rises over its
@@ -633,7 +637,7 @@ before a game starts.
 | Gooblin Junk growth | How much more junk a minute they get for every day after (10) |
 | Construction rate | How many times as fast your buildings go up |
 | Training time | Multiplies every training time |
-| Starting influence / Influence per person | How far the village's influence reaches at first, and how much further for every villager |
+| Starting influence | How far the village's influence reaches before its villagers add to it (`influence_...` in `balancing.txt` say how much each adds) |
 | Villager detail within | Villagers nearer the camera than this are drawn in full detail. At the top of the slider (the default) they always are; lower it on a slow machine |
 | Give 100 of everything | For testing |
 | Learn all spells | Researches every spell at once, for testing |
@@ -713,10 +717,30 @@ somewhere** sends them off, and **Giant size** grows or shrinks them.
 **Claw L**, **Claw R**, **Throw**, **Stomp L** and **Stomp R** stop it to
 play that clip once, **Take off** changes it for the flying model, which
 flaps round with its flight clip, and **Land** brings it down onto the
-walking model again.
+walking model again. **RavenCellShade** (in the giants' list) is the
+walking raven in the game's own cel shading (its texture flattened into a
+few tones, lit in flat bands with halftone dots and inked round, like the
+buildings and trees), to compare; it only walks.
 WASD pans, Q / E turn, the wheel zooms; Esc goes back to the menu.
 
+## Sound effects
+
+Everything that makes a sound in the game asks for it by name; nothing is
+heard until a file for that name is in the `sounds` folder (next to
+`project.godot`): `sounds/chop.ogg`, or several takes `chop_1.ogg`,
+`chop_2.ogg` (picked at random). `Sounds.txt` lists every sound's name and
+what plays it, and gives each a **distance scale**: how far from the camera
+(in metres) it is at half its volume. It fades smoothly from there and is
+silent at three times the scale, so a fireball's 400 m is heard almost
+always and an axe's 30 m only close to. It also gives each a volume and how
+many may play at once. The creatures' footsteps go by kind and size
+(`step_raven_small` ... `step_raven_large`), played deeper and louder the
+bigger the creature is.
+
 ## Balancing
+
+Everything walks, runs and flies `move_speed` (125%) as fast as its own
+speed says.
 
 Numbers can be written as percentages too (`150%` is 1.5): the weights and
 personality traits are.

@@ -73,6 +73,11 @@ var _fly_t := 0.0
 ## held]. A new one fades in over the last.
 var _playing: Array[Array] = []
 var _fall := 0.0
+## RavenCellShade (0.70, for testing in the test environment): the walking
+## raven in the game's own cel shading (the "giant" shader: its painted
+## texture lit in flat bands of light, with the ink outline), which only
+## walks (it never takes off).
+var cel_shade := false
 ## Where the spell it is casting goes.
 var _cast_at := Vector3.ZERO
 var _shown_flying := false
@@ -113,10 +118,35 @@ func _load_model(path: String) -> Node3D:
 	model.name = "Model"
 	model.scale = Vector3.ONE * MODEL_SCALE
 	add_child(model)
-	# The model's own material, as Meshy made it: no cel shading, no outline.
+	# The model's own material, as Meshy made it: no cel shading, no outline
+	# (or, for RavenCellShade, the game's cel shading over its texture).
 	for node in model.find_children("*", "MeshInstance3D", true, false):
-		(node as MeshInstance3D).extra_cull_margin = 6.0
+		var mi := node as MeshInstance3D
+		mi.extra_cull_margin = 6.0
+		if cel_shade:
+			for s in mi.mesh.get_surface_count():
+				mi.set_surface_override_material(s, _cel(mi.mesh.surface_get_material(s)))
 	return model
+
+
+## The cel-shaded stand-in for the model's own material `own`: its colour
+## texture, brightened and a little more strongly coloured (the toon light
+## is darker than the model's own sheen), in flat bands of light with the
+## ink outline, the violet eyes glowing.
+static func _cel(own: Material) -> Material:
+	var m := ShaderMaterial.new()
+	m.shader = Art.shader("giant")
+	var base := own as BaseMaterial3D
+	if base != null and base.albedo_texture != null:
+		m.set_shader_parameter("albedo_tex", base.albedo_texture)
+	m.set_shader_parameter("brighten", 1.3)
+	m.set_shader_parameter("saturate", 1.05)
+	m.set_shader_parameter("posterize", 5.0)
+	m.set_shader_parameter("glow", 2.2)
+	m.set_shader_parameter("glow_from", 0.5)
+	m.set_shader_parameter("glow_saturation", 0.5)
+	m.next_pass = Art.outline(1.0)
+	return m
 
 
 ## [track, bone, track type] for each of `anim`'s tracks that moves a bone of `skel`.
@@ -198,6 +228,11 @@ func casting_at(pos: Vector3) -> void:
 	if not flying:
 		_cast_at = pos
 		_play("Cast")
+
+
+func haste() -> String:
+	# (RavenCellShade only walks.)
+	return "" if cel_shade else super.haste()
 
 
 func _take_off() -> void:

@@ -136,7 +136,7 @@ func _fly_to(goal: Vector3, delta: float) -> float:
 	var to := goal - global_position
 	var flat := Vector3(to.x, 0.0, to.z)
 	var far := flat.length()
-	var speed := Balance.num("bat_speed")
+	var speed := Balance.num("bat_speed") * Balance.num("move_speed")
 	var cruise := Game.terrain.surface_height(global_position.x, global_position.z) + CRUISE
 	# Start the stoop from about one and a half times the cruising height away.
 	var want := lerpf(goal.y, maxf(cruise, goal.y), smoothstep(4.0, CRUISE * 1.5, far))

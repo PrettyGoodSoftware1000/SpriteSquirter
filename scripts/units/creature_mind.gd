@@ -886,6 +886,7 @@ func _enemy_cluster(radius: float, at_least: int, nearest: float, farthest: floa
 ## for spells that catch things where they land, with everything caught.
 func _cast(spell: String, target: Vector3, facts: Dictionary) -> void:
 	creature.casting_at(target)
+	Sound.play(["creature_spell_" + spell, "spell_" + spell], creature.global_position)
 	var result := facts.duplicate()
 	match spell:
 		"fireball":

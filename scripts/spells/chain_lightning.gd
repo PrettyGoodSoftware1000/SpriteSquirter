@@ -117,6 +117,7 @@ func _strike_next() -> void:
 		var giant := best as Creature
 		at = best.global_position + Vector3.UP * (5.0 * giant.size if giant else 0.0)
 		best.call("take_hit", harm, null)
+	Sound.play("lightning_jump", at)
 	_draw_to(at)
 
 

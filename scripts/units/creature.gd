@@ -747,8 +747,8 @@ func start_buff(id: String, seconds: float) -> void:
 func _update_buffs(delta: float) -> void:
 	if _shield_fx != null:
 		_shield_fx.visible = buff_on("storm_shield") and not knocked_out
-		_shield_fx.radius = 3.4 if kind != "squirrel" else 2.6
-		_shield_fx.height = 4.5
+		# (As tall as it stands now: it grows with the creature.)
+		_shield_fx.body = maxf(head_position().y - global_position.y, 1.0) * 1.1
 	for id: String in _buff_fx:
 		var fx := _buff_fx[id] as CPUParticles3D
 		fx.emitting = buff_on(id) and not knocked_out

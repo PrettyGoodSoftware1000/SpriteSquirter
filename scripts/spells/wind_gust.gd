@@ -3,9 +3,9 @@ extends RefCounted
 ## Wind that pushes gooblins about: the player's Wind Gust spell, and the
 ## look a Storm Banshee's gust shares with it (burst()).
 ##
-## Wind Gust (0.67) blows away from the village's middle through the point
-## it is cast at, over a patch Balance "gust_width" wide and "gust_length"
-## long centred there: every gooblin in it (not a charmed one) is pushed
+## Wind Gust (0.67) blows level across the ground, away from the camera
+## (the way the player is looking, 0.72), over a patch Balance "gust_width"
+## wide and "gust_length" long centred where it is cast: every gooblin in it (not a charmed one) is pushed
 ## "gust_push" metres and knocked over. Cast on the raven (within a few
 ## metres of it) it also gives it a tailwind: "gust_raven_speed" times as
 ## fast for "gust_raven_seconds". Cast on the raven itself it blows the way
@@ -13,19 +13,13 @@ extends RefCounted
 ## (cast_on_raven()).
 
 
-## Casts the spell at `at`, blowing along `dir` (or, if not given, out from
-## the village). Returns how many gooblins it blew over.
+## Casts the spell at `at`, blowing along `dir` (or, if not given, away
+## from the camera). Returns how many gooblins it blew over.
 static func cast(at: Vector3, dir := Vector3.ZERO) -> int:
-	var village := Game.village
-	if dir.length_squared() < 1e-6 and is_instance_valid(village):
-		dir = at - village.center
+	if dir.length_squared() < 1e-6:
+		dir = camera_dir()
 	dir.y = 0.0
-	if dir.length_squared() < 4.0:
-		# (At the village's middle: away from the camera.)
-		var cam := Game.camera_rig.camera if Game.camera_rig != null else null
-		dir = -cam.global_basis.z if cam != null else Vector3.FORWARD
-		dir.y = 0.0
-	dir = dir.normalized()
+	dir = dir.normalized() if dir.length_squared() > 1e-6 else Vector3.FORWARD
 	var across := Vector3(dir.z, 0.0, -dir.x)
 	var half := Balance.num("gust_width") * 0.5
 	var length := Balance.num("gust_length")
@@ -47,6 +41,21 @@ static func cast(at: Vector3, dir := Vector3.ZERO) -> int:
 		if d < 6.0 + 3.0 * beast.size:
 			beast.start_buff("tailwind", Balance.num("gust_raven_seconds"))
 	return hit
+
+
+## The way the camera looks, level: the gust blows that way across the
+## ground (never up or down).
+static func camera_dir() -> Vector3:
+	var cam: Camera3D = Game.camera_rig.camera if Game.camera_rig != null and is_instance_valid(Game.camera_rig) else null
+	if cam == null:
+		return Vector3.FORWARD
+	var look := -cam.global_basis.z
+	look.y = 0.0
+	if look.length_squared() < 1e-6:
+		# (Looking straight down: the way the top of the screen points.)
+		look = -cam.global_basis.y
+		look.y = 0.0
+	return look.normalized() if look.length_squared() > 1e-6 else Vector3.FORWARD
 
 
 ## Cast on the raven itself (the pointer on it, in the air or on the

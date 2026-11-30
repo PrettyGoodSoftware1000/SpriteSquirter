@@ -2,14 +2,15 @@ class_name StormShieldFx
 extends Node3D
 ## The Storm Shield's look (0.67): a few little white trails swirling round
 ## the creature, each a bright point with a fading streak behind it.
-## A child of the creature; `radius` and `height` are in its own (scaled)
-## space.
+## A child of the creature. `body` is how tall the creature stands now, in
+## metres (feet to head), set every frame (Creature._update_buffs()): the
+## swirl's height, width and the trails' thickness all follow it, so the
+## shield grows with the creature.
 
 const TRAILS := 4
 const TRAIL_POINTS := 10
 
-var radius := 3.2
-var height := 4.0
+var body := 10.0
 var _t := 0.0
 var _mesh := ImmediateMesh.new()
 var _paths: Array[PackedVector3Array] = []
@@ -42,13 +43,14 @@ func _process(delta: float) -> void:
 		return
 	_t += delta
 	var cam := get_viewport().get_camera_3d()
-	var scale_now := global_transform.basis.get_scale().x
+	var root := (get_parent() as Node3D).global_position
+	var radius := body * 0.42
 	for k in TRAILS:
 		# Each swirls round at its own height and pace, rising and falling.
 		var a := _t * (2.4 + 0.35 * k) + TAU * k / TRAILS
-		var y := height * (0.35 + 0.3 * sin(_t * 1.3 + k * 1.7))
+		var y := body * (0.3 + 0.35 * (0.5 + 0.5 * sin(_t * 1.3 + k * 1.7)))
 		var r := radius * (0.85 + 0.15 * sin(_t * 2.1 + k))
-		var p := global_transform * Vector3(cos(a) * r, y, sin(a) * r)
+		var p := root + Vector3(cos(a) * r, y, sin(a) * r)
 		var path := _paths[k]
 		path.insert(0, p)
 		if path.size() > TRAIL_POINTS:
@@ -64,7 +66,7 @@ func _process(delta: float) -> void:
 			var side := (eye - q).cross(along)
 			side = side.normalized() if side.length_squared() > 1e-8 else Vector3.UP
 			var fade := 1.0 - float(i) / float(path.size() - 1)
-			var w := 0.09 * scale_now * (0.3 + 0.7 * fade)
+			var w := 0.012 * body * (0.3 + 0.7 * fade)
 			var c := Color(1.4, 1.45, 1.6, 0.85 * fade)
 			_mesh.surface_set_color(c)
 			_mesh.surface_add_vertex(q + side * w)

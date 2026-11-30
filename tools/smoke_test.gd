@@ -2159,6 +2159,10 @@ func _run() -> void:
 		beast.take_hit(100.0, null)
 		var close_blow := beast.max_hp - beast.hp
 		await _wait(0.2)
+		var shield_body := beast._shield_fx.body if beast._shield_fx != null else 0.0
+		var stands := beast.head_position().y - beast.global_position.y
+		_check(shield_body > stands * 0.9 and shield_body < stands * 1.5,
+			"the Storm Shield's trails are as big as the creature (%.1f m for a %.1f m creature)" % [shield_body, stands])
 		_check(shield_cast == "" and is_equal_approx(shielded, 100.0 * Balance.num("storm_shield_ranged_share")) and is_equal_approx(close_blow, 100.0)
 			and beast._shield_fx != null and beast._shield_fx.visible,
 			"Storm Shield: blows from afar do storm_shield_ranged_share of their harm for buff_seconds_storm_shield, with trails swirling round (%.0f from afar, %.0f close)" % [shielded, close_blow])
@@ -2166,19 +2170,24 @@ func _run() -> void:
 		beast._buffs.clear()
 		beast.talents = talents_kept
 		beast.talent_high = high_kept
-		# Wind Gust: blows the gooblins in a wide patch far back and over.
-		var gust_at := village.center + Vector3(30, 0, 0)
-		var gust_goblin := WorldPopulator.spawn_villager(game.world_root, game.terrain, gust_at + Vector3(0, 0, 10), 0.2, true)
+		# Wind Gust: blows the gooblins in a wide patch far back and over, level,
+		# away from the camera.
+		var gust_way := WindGust.camera_dir()
+		var gust_at := village.center + gust_way * 45.0
+		var gust_goblin := WorldPopulator.spawn_villager(game.world_root, game.terrain, gust_at, 0.2, true)
 		gust_goblin.max_hp = 1.0e6
 		gust_goblin.hp = 1.0e6
 		var gust_from := gust_goblin.global_position
 		var blown_over := WindGust.cast(gust_at)
 		var fallen_now := gust_goblin._fallen_until > game.now
 		await _wait(3.5)
-		var gust_d := Vector2(gust_goblin.global_position.x - gust_from.x, gust_goblin.global_position.z - gust_from.z).length()
+		var gust_moved := Vector2(gust_goblin.global_position.x - gust_from.x, gust_goblin.global_position.z - gust_from.z)
+		var gust_d := gust_moved.length()
+		var cam_look := -Game.camera_rig.camera.global_basis.z
 		_check(SpellBook.index_of("gust") >= 0 and is_equal_approx(Balance.num("spell_cost_gust"), 20.0) and blown_over >= 1 and fallen_now
-			and gust_d > Balance.num("banshee_wind_push") * 1.5,
-			"Wind Gust blows a gooblin gust_width across far back and over (%.0f m)" % gust_d)
+			and gust_d > Balance.num("banshee_wind_push") * 1.5 and gust_moved.normalized().dot(Vector2(cam_look.x, cam_look.z).normalized()) > 0.9
+			and absf(gust_way.y) < 0.001,
+			"Wind Gust blows a gooblin gust_width across far back and over, level and away from the camera (%.0f m)" % gust_d)
 		gust_goblin.queue_free()
 		# In its shell the tortoise heals at shell_regen_share of its rate, even while being hit.
 		if beast.kind == "tortoise":

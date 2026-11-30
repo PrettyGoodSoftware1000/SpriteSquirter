@@ -531,8 +531,12 @@ starts; they carry over into it.
    **Wind Gust** (20 magicko, 20 seconds to cool down): a great gust blows
    out from the village through where you point, 30 m across: every
    gooblin in it is blown 60 m back and knocked over (three times a Storm
-   Banshee's gust). Cast at the raven it gives it a tailwind: twice as
-   fast for 15 seconds (`gust_...` in `balancing.txt`).
+   Banshee's gust). Point it at the raven (in the air or on the ground)
+   to cast it on the raven: the gust blows the way the raven is going and
+   gives it a tailwind, twice as fast for 15 seconds, and a raven on the
+   ground takes off on it (`gust_...` in `balancing.txt`). The gust's
+   white streaks lie level along the way the wind blows (the Storm
+   Banshees' too).
    **Charm Offensive** (25 magicko; a pink heart): pink hearts float up
    all over the spot, and about half the gooblins caught in it (8 m
    across from the middle) are charmed for 60 seconds: their eyes turn

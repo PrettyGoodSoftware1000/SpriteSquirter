@@ -2765,6 +2765,13 @@ func _run() -> void:
 		await _wait(3.0)
 		var raven := play.creature
 		raven.mind.process_mode = Node.PROCESS_MODE_DISABLED
+		# With Wind Gust in hand, the pointer on the raven aims it at the raven.
+		Game.camera_rig.focus_on(raven.global_position, true)
+		await _wait(0.2)
+		var raven_cam := Game.camera_rig.camera
+		var raven_spot := raven_cam.unproject_position(raven.global_position + Vector3.UP * 4.0 * raven.size)
+		_check(play._raven_at_screen(raven_spot) and not play._raven_at_screen(raven_spot + Vector2(400, 300)),
+			"the pointer on the raven (and only there) casts Wind Gust on it")
 		_check(raven.kind == "raven" and raven.size > 0.99 and is_equal_approx(raven.max_hp, Balance.num("raven_health")), "the raven is the player's creature (size %.2f, %d paid, %.0f hp)" % [
 			raven.size, raven.growth_paid, raven.max_hp])
 		# A short walk on the flat is walked.
@@ -3154,9 +3161,22 @@ func _run() -> void:
 		var casting: bool = not raven._current().is_empty() and raven._current()[0] == "Cast"
 		_check(casting and Vector2(hand_out.x - raven.global_position.x, hand_out.z - raven.global_position.z).length() > 2.0,
 			"the raven puts out its right hand to cast a spell (Cast)")
-		WindGust.cast(raven.global_position)
-		_check(raven.buff_on("tailwind") and is_equal_approx(raven.haste_factor(), Balance.num("gust_raven_speed")),
-			"Wind Gust cast at the raven gives it a tailwind: gust_raven_speed as fast")
+		raven.flying = false
+		raven._alt = 0.0
+		raven.has_target = false
+		WindGust.cast_on_raven(raven)
+		var streaks: CPUParticles3D = null
+		for node in Game.world_root.get_children():
+			if node is CPUParticles3D and (node as CPUParticles3D).mesh is CylinderMesh:
+				streaks = node
+		var raven_way := Vector3(sin(raven.heading), 0.0, cos(raven.heading))
+		_check(raven.buff_on("tailwind") and is_equal_approx(raven.haste_factor(), Balance.num("gust_raven_speed")) and raven.flying and raven.has_target,
+			"Wind Gust cast on the walking raven gives it a tailwind (gust_raven_speed as fast) and it takes off on it")
+		_check(streaks != null and streaks.particle_flag_align_y and is_equal_approx(streaks.flatness, 1.0) and streaks.global_basis.z.normalized().dot(raven_way) > 0.95,
+			"the gust's streaks lie level along the wind, which blows the way the raven is going")
+		raven._buffs.clear()
+		raven.has_target = false
+		await _wait(4.0)
 		raven._buffs.clear()
 		raven.talents["demon_eye"] = true
 		raven.mind.knowledge["rain"] = 0.0

@@ -1157,10 +1157,12 @@ func _cast(index: int) -> void:
 	if _choosing or index < 0 or _cooling(index):
 		return
 	var spell: Dictionary = SpellBook.SPELLS[index]
-	if _cursor_hit == null:
+	# (Wind Gust can be cast on the raven itself, in the air or on the ground.)
+	var on_raven: bool = spell.id == "gust" and _raven_at_screen(get_viewport().get_mouse_position())
+	if _cursor_hit == null and not on_raven:
 		hud.set_hint("Point at the island to cast %s." % spell.name)
 		return
-	var target: Vector3 = _cursor_hit
+	var target: Vector3 = _raven_ground() if on_raven else _cursor_hit
 	if not village.in_territory(target):
 		hud.set_hint("Spells can only be cast inside your village's influence (the wall of light).")
 		_wall_flash = 1.5
@@ -1213,7 +1215,10 @@ func _cast(index: int) -> void:
 		"lightning":
 			ChainLightning.cast(target)
 		"gust":
-			WindGust.cast(target)
+			if on_raven:
+				WindGust.cast_on_raven(creature)
+			else:
+				WindGust.cast(target)
 		"gnomes":
 			building_site.set_meta("gnomes", true)
 			Gnome.summon(building_site)
@@ -1330,6 +1335,26 @@ func _update_wall() -> void:
 		_wall.show_at(village.center, village.influence())
 
 
+## True while the screen point `point` (the pointer) is on the player's
+## raven, in the air or on the ground.
+func _raven_at_screen(point: Vector2) -> bool:
+	if creature == null or creature.kind != "raven" or creature.knocked_out or Game.camera_rig == null:
+		return false
+	var cam := Game.camera_rig.camera
+	var centre := creature.global_position + Vector3.UP * 4.0 * creature.size
+	if cam == null or cam.is_position_behind(centre):
+		return false
+	var c := cam.unproject_position(centre)
+	var edge := cam.unproject_position(centre + cam.global_basis.x * 5.0 * creature.size)
+	return point.distance_to(c) < maxf(c.distance_to(edge), 14.0)
+
+
+## The ground under the raven.
+func _raven_ground() -> Vector3:
+	var p := creature.global_position
+	return Vector3(p.x, Game.terrain.get_height(p.x, p.z), p.z)
+
+
 ## A failed spell's pointer shakes from side to side, dying away, then is the
 ## ordinary pointer again.
 func _update_cursor_shake(delta: float) -> void:
@@ -1351,7 +1376,10 @@ func _update_cursor_shake(delta: float) -> void:
 func _update_spell_cursor() -> void:
 	var grey := false
 	if _armed >= 0 and not _is_judgement(_armed) and village.founded:
-		grey = _cursor_hit == null or not village.in_territory(_cursor_hit)
+		if SpellBook.SPELLS[_armed].id == "gust" and _raven_at_screen(get_viewport().get_mouse_position()):
+			grey = not village.in_territory(_raven_ground())
+		else:
+			grey = _cursor_hit == null or not village.in_territory(_cursor_hit)
 	if grey == _cursor_grey:
 		return
 	_cursor_grey = grey

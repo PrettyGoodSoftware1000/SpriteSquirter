@@ -437,6 +437,27 @@ func haste_factor() -> float:
 	return f
 
 
+## A Wind Gust cast on it: a tailwind (Balance "gust_raven_speed" as fast
+## for "gust_raven_seconds"), and a flier on the ground takes off on it,
+## carried on to where it was going, or "gust_raven_flight" metres ahead
+## along `dir`.
+func ride_gust(dir: Vector3) -> void:
+	start_buff("tailwind", Balance.num("gust_raven_seconds"))
+	if flying or knocked_out or haste() != "fly":
+		return
+	if not has_target or _flat(target, global_position) < 15.0:
+		var reach := Balance.num("gust_raven_flight")
+		var ahead := global_position + dir.normalized() * reach
+		while reach > 5.0 and not Game.terrain.is_inside(ahead.x, ahead.z):
+			reach *= 0.7
+			ahead = global_position + dir.normalized() * reach
+		target = Vector3(ahead.x, global_position.y, ahead.z)
+		has_target = true
+		_auto = false
+	_flight_length = _flat(target, global_position)
+	_take_off()
+
+
 # --- Talents -------------------------------------------------------------------------
 
 ## Talent points it has to spend: one for every tenth of its growth, less

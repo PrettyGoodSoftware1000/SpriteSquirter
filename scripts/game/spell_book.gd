@@ -35,7 +35,7 @@ const SPELLS := [
 	{"id": "fey", "name": "Kinky Fey Stuff",
 		"hint": "Click near a villager at work: a pixie flies from the nearest tree, and off they go into a building for 2 minutes. As soon as they go in, births come twice as fast for 2 minutes, and every child born is a winged fey girl."},
 	{"id": "gust", "name": "Wind Gust",
-		"hint": "A great gust blows out from your village through where the mouse points, 30 m across: every gooblin in it is blown 60 m back and knocked over. Cast at the raven, it gives it a tailwind: twice as fast for 15 seconds."},
+		"hint": "A great gust blows out from your village through where the mouse points, 30 m across: every gooblin in it is blown 60 m back and knocked over. Point at the raven (flying or walking) to cast it on the raven: the gust blows the way it is going and gives it a tailwind, twice as fast for 15 seconds, and a raven on the ground takes off on it."},
 	{"id": "charm", "name": "Charm Offensive",
 		"hint": "Pink hearts fill the spot: about half the gooblins caught in it are charmed for 60 seconds and fight their own kind."},
 ]

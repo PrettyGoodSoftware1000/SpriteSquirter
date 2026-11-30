@@ -27,7 +27,7 @@ const DEFAULTS := {
 	"creature_stomp_damage": 60.0, "creature_gather_amount": 25.0, "resurrect_animus": 5.0, "buff_cost_hasty": 1.0, "buff_seconds_hasty": 15.0, "buff_cooldown_hasty": 0.0, "hasty_speed": 2.0,
 	"buff_cost_storm_shield": 1.0, "buff_seconds_storm_shield": 30.0, "buff_cooldown_storm_shield": 0.0, "storm_shield_ranged_share": 0.5,
 	"spell_cost_gust": 20.0, "spell_cooldown_gust": 20.0, "gust_width": 30.0, "gust_length": 30.0, "gust_push": 60.0,
-	"gust_raven_speed": 2.0, "gust_raven_seconds": 15.0,
+	"gust_raven_speed": 2.0, "gust_raven_seconds": 15.0, "gust_raven_flight": 60.0,
 	"talent_cost": 1.0, "influence_first_people": 25.0, "influence_first": 2.0, "influence_second_people": 50.0,
 	"influence_second": 1.5, "influence_after": 1.0, "move_speed": 1.25, "fraternity_seconds": 120.0, "treant_count": 3.0, "treant_reach": 40.0, "treant_seconds": 60.0, "treant_speed": 2.0,
 	"demon_eye_range": 60.0, "shell_shock_damage": 1000.0, "shell_shock_range": 60.0,

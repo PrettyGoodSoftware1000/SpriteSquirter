@@ -193,6 +193,7 @@ gust_length = 30
 gust_push = 60
 gust_raven_speed = 200%             # cast at the raven: a tailwind, this much as fast...
 gust_raven_seconds = 15             # ...for this long
+gust_raven_flight = 60              # cast on the raven on the ground, it takes off and flies on this far (or to where it was going)
 
 # --- Creature buffs (researched at the Shrine, cast from the buff bar) --------
 buff_research_first = 5             # animus the first buff costs to research

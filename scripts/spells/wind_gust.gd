@@ -8,14 +8,16 @@ extends RefCounted
 ## long centred there: every gooblin in it (not a charmed one) is pushed
 ## "gust_push" metres and knocked over. Cast on the raven (within a few
 ## metres of it) it also gives it a tailwind: "gust_raven_speed" times as
-## fast for "gust_raven_seconds".
+## fast for "gust_raven_seconds". Cast on the raven itself it blows the way
+## the raven is going, and lifts a raven on the ground into the air
+## (cast_on_raven()).
 
 
-## Casts the spell at `at`. Returns how many gooblins it blew over.
-static func cast(at: Vector3) -> int:
-	var dir := Vector3.ZERO
+## Casts the spell at `at`, blowing along `dir` (or, if not given, out from
+## the village). Returns how many gooblins it blew over.
+static func cast(at: Vector3, dir := Vector3.ZERO) -> int:
 	var village := Game.village
-	if is_instance_valid(village):
+	if dir.length_squared() < 1e-6 and is_instance_valid(village):
 		dir = at - village.center
 	dir.y = 0.0
 	if dir.length_squared() < 4.0:
@@ -47,19 +49,40 @@ static func cast(at: Vector3) -> int:
 	return hit
 
 
+## Cast on the raven itself (the pointer on it, in the air or on the
+## ground): the gust blows from where it is the way it is going, and gives
+## it its tailwind; a raven on the ground takes off on it (Creature.ride_gust()).
+static func cast_on_raven(raven: Creature) -> int:
+	var dir := Vector3(sin(raven.heading), 0.0, cos(raven.heading))
+	var p := raven.global_position
+	var hit := cast(Vector3(p.x, Game.terrain.get_height(p.x, p.z), p.z), dir)
+	raven.ride_gust(dir)
+	return hit
+
+
 ## Pale streaks of wind racing along `dir` from `from`, `reach` long and
-## `half` either side, and a little dust.
+## `half` either side, and a little dust. Each streak lies level, along the
+## way the wind blows (a thin rod turned along its own flight, so it reads
+## as a streak from any side).
 static func burst(from: Vector3, dir: Vector3, reach: float, half: float) -> void:
+	dir.y = 0.0
+	dir = dir.normalized() if dir.length_squared() > 1e-6 else Vector3.FORWARD
 	var fx := CPUParticles3D.new()
-	var streak := QuadMesh.new()
-	streak.size = Vector2(0.25, 1.1)
+	var streak := CylinderMesh.new()
+	streak.top_radius = 0.07
+	streak.bottom_radius = 0.07
+	streak.height = 1.6
+	streak.radial_segments = 4
+	streak.rings = 1
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.vertex_color_use_as_albedo = true
 	streak.material = mat
 	fx.mesh = streak
+	# (Each streak's long axis along its velocity, and every velocity level.)
+	fx.particle_flag_align_y = true
+	fx.flatness = 1.0
 	fx.one_shot = true
 	fx.explosiveness = 0.6
 	fx.amount = clampi(roundi(70.0 * half / 5.0), 70, 260)
@@ -67,8 +90,8 @@ static func burst(from: Vector3, dir: Vector3, reach: float, half: float) -> voi
 	fx.local_coords = false
 	fx.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
 	fx.emission_box_extents = Vector3(half, 1.0, 1.5)
-	fx.direction = Vector3(0, 0.05, 1)
-	fx.spread = 8.0
+	fx.direction = Vector3(0, 0, 1)
+	fx.spread = 4.0
 	fx.gravity = Vector3.ZERO
 	fx.initial_velocity_min = reach * 0.9
 	fx.initial_velocity_max = reach * 1.3
@@ -78,6 +101,7 @@ static func burst(from: Vector3, dir: Vector3, reach: float, half: float) -> voi
 	fx.color_ramp = fade
 	Game.world_root.add_child(fx)
 	fx.global_position = from + dir * 1.5
+	# (Its own +Z, which the streaks fly along, is the wind's way.)
 	fx.look_at(fx.global_position - dir, Vector3.UP)
 	fx.emitting = true
 	fx.finished.connect(fx.queue_free)

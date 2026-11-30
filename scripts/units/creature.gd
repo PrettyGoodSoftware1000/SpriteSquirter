@@ -131,12 +131,42 @@ const SPECIES := {
 	},
 }
 
-## A new creature of `of_kind` (see SPECIES), not yet in the tree. (The
-## raven is a RavenGiant.)
-static func make(of_kind: String) -> Creature:
-	var beast: Creature = RavenGiant.new() if of_kind == "raven" else Creature.new()
+## A new creature of `of_kind` (see SPECIES), not yet in the tree, with
+## model `model` (models_for(); "" its own). (The raven is a RavenGiant.)
+static func make(of_kind: String, model := "") -> Creature:
+	var beast: Creature
+	if of_kind == "raven" and (model == "" or model == "cel"):
+		var raven := RavenGiant.new()
+		raven.cel_shade = model == "cel"
+		beast = raven
+	else:
+		beast = Creature.new()
+		if model == "old":
+			beast.model_path = "res://assets/creature/raven.glb"
+		elif model != "":
+			beast.model_path = model
 	beast.kind = of_kind
 	return beast
+
+
+## The models a creature of `of_kind` can wear (the dev menu's Creature
+## model): [name, id] each, its own first (id ""). The raven also has
+## RavenCellShade ("cel", walking only) and the old one-model raven
+## ("old"); any assets/creature/<kind>_alt*.glb is there too (its path).
+static func models_for(of_kind: String) -> Array[Array]:
+	var out: Array[Array] = [[str(SPECIES[of_kind].name), ""]]
+	if of_kind == "raven":
+		out.append(["RavenCellShade (walks only)", "cel"])
+		out.append(["Raven (old, one model)", "old"])
+	var dir := DirAccess.open("res://assets/creature/")
+	if dir != null:
+		var seen := {}
+		for file in dir.get_files():
+			file = file.trim_suffix(".import")
+			if file.begins_with(of_kind + "_alt") and file.ends_with(".glb") and not seen.has(file):
+				seen[file] = true
+				out.append([file.get_basename(), "res://assets/creature/" + file])
+	return out
 
 
 ## At no health: the creature has died (the Balrog's death too).

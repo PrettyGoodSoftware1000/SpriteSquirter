@@ -116,6 +116,12 @@ func _ready() -> void:
 	neutral_note.add_theme_font_size_override("font_size", 13)
 	neutral_row.add_child(neutral_note)
 	_set_neutral(Game.neutral_villages)
+	var scaling := CheckButton.new()
+	scaling.text = "Scaling difficulty: the gooblins grow stronger the harder you beat them"
+	scaling.focus_mode = Control.FOCUS_NONE
+	scaling.button_pressed = Game.scaling_difficulty
+	scaling.toggled.connect(func(on: bool) -> void: Game.scaling_difficulty = on)
+	box.add_child(scaling)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
 	box.add_child(row)
@@ -200,9 +206,14 @@ func _build_dev_menu(root: Control) -> void:
 	for side in ["left", "right", "top", "bottom"]:
 		margin.add_theme_constant_override("margin_" + side, 10)
 	_dev_panel.add_child(margin)
+	# (Scrolls when it is taller than the window.)
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.custom_minimum_size = Vector2(0.0, maxf(200.0, get_viewport().get_visible_rect().size.y - 60.0))
+	margin.add_child(scroll)
 	var dev := VBoxContainer.new()
 	dev.add_theme_constant_override("separation", 4)
-	margin.add_child(dev)
+	scroll.add_child(dev)
 	dev.add_child(_heading("Dev menu  (~ to hide)     Version %s" % ProjectSettings.get_setting("application/config/version", "?")))
 	dev.add_child(_heading("Gameplay"))
 	var grid := GridContainer.new()
@@ -225,7 +236,7 @@ func _build_dev_menu(root: Control) -> void:
 	reset.tooltip_text = "Puts every slider back to the game's defaults."
 	reset.pressed.connect(func() -> void:
 		Game.settings = Game.DEFAULT_SETTINGS.duplicate()
-		Game.settings.sapling_rate = Balance.num("saplings_per_minute")
+		Game.apply_balance_settings()
 		_show_settings())
 	files.add_child(reset)
 	_dev_hint = Label.new()

@@ -218,6 +218,21 @@ buff_cost_flag = 5                  # Flag Bearer: animus to raise the flag (eve
 buff_upkeep_flag = 1                # ...and this much animus to keep it up...
 buff_upkeep_seconds_flag = 300      # ...every this many seconds (it comes down when the animus runs out)
 buff_cooldown_flag = 0
+# --- Buildings: fire and repairs (0.73) -------------------------------------------
+building_fire_share = 50%           # buildings catch fire this much as readily as they used to (trees as before)
+repair_per_second = 4               # health a builder or worker puts back into a damaged building a second (by day, not while it burns)
+repair_crew = 2                     # the most villagers repairing one building at once
+combat_range = 50                   # "in a fight" (the creature's battle, the fey landing): any enemy this close to one of the village's buildings
+
+# --- The creature's spell ranges (0.73) ---------------------------------------------
+# It casts each only at what is this close to it. (The dev menu's sliders
+# start at these; changing them there lasts for the game.)
+creature_range_fireball = 70
+creature_range_lightning = 70
+creature_range_roots = 70
+creature_range_rain = 60
+creature_range_blood = 45
+
 # --- Influence (0.70): each villager adds less, the more there are --------------
 # (The dev menu's Starting influence comes first.)
 influence_first_people = 25         # the first this many villagers...
@@ -296,7 +311,8 @@ banshee_training_seconds = 40       # a Storm Banshee, at a Storm Spire
 # is pushed back and knocked over (not hurt). The Spire itself strikes
 # enemies that come near with chain lightning, paid for in Storm Essence.
 banshees_per_spire = 2              # Storm Banshees each Storm Spire can keep
-banshee_health = 40                 # a Storm Banshee's health
+banshee_health = 80                 # a Storm Banshee's health
+banshee_ranged_share = 50%          # arrows (and other shots from afar) do this share of their harm to a Storm Banshee
 banshee_wind_seconds = 6            # time between its gusts
 banshee_wind_push = 20              # metres a gust pushes the gooblins back
 banshee_wind_width = 10             # metres wide the row is

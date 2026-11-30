@@ -110,6 +110,8 @@ func _hit() -> void:
 		(_target as Destructible).damage(_damage * 0.5, global_position, 2.0)
 	elif _target is Creature:
 		(_target as Creature).take_hit(_damage, by, true)
+	elif _target is Villager:
+		(_target as Villager).take_hit(_damage, by, true)
 	else:
 		_target.call("take_hit", _damage, by)
 

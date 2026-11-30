@@ -26,6 +26,8 @@ signal ruler_requested
 signal sliders_save_requested
 signal sliders_load_requested
 signal setting_changed(key: String, value: float)
+## The dev menu's Creature model: the creature should wear model `model`.
+signal creature_model_requested(model: String)
 signal resources_requested
 signal jobs_changed(role: String, change: int)
 signal quota_changed(kind: String, change: int)
@@ -88,6 +90,29 @@ const SETTING_SLIDERS := [
 	["influence_start", "Starting influence", 0.0, 150.0, 2.5, "m"],
 	["night_darkness", "Night darkness", -150.0, 90.0, 5.0, "%"],
 	["starve_per_minute", "Starvation deaths", 0.0, 30.0, 0.5, "/min"],
+	["creature_range_fireball", "Creature fireball range", 10.0, 200.0, 5.0, "m"],
+	["creature_range_lightning", "Creature lightning range", 10.0, 200.0, 5.0, "m"],
+	["creature_range_roots", "Creature roots range", 10.0, 200.0, 5.0, "m"],
+	["creature_range_rain", "Creature rain range", 10.0, 200.0, 5.0, "m"],
+	["creature_range_blood", "Creature blood range", 10.0, 200.0, 5.0, "m"],
+]
+## The Scaling menu's sliders (scaling difficulty: see GoblinRaids).
+const SCALING_SLIDERS := [
+	["scaling_most", "Most scaling", 0.0, 600.0, 10.0, "%"],
+	["scaling_fighters_many", "Many fighters", 1.0, 60.0, 1.0, ""],
+	["scaling_fighters_many_points", "  points", 0.0, 300.0, 5.0, "%"],
+	["scaling_fighters_most", "Very many fighters", 1.0, 80.0, 1.0, ""],
+	["scaling_fighters_most_points", "  points", 0.0, 300.0, 5.0, "%"],
+	["scaling_losses_from_day", "Few losses from day", 1.0, 20.0, 1.0, ""],
+	["scaling_losses_per_day", "Few losses: under", 0.0, 20.0, 0.5, "a day"],
+	["scaling_losses_points", "  points", 0.0, 300.0, 5.0, "%"],
+	["scaling_kills_many", "Many gooblins killed", 5.0, 400.0, 5.0, "a night"],
+	["scaling_kills_many_points", "  points", 0.0, 300.0, 5.0, "%"],
+	["scaling_kills_most", "Very many killed", 5.0, 800.0, 5.0, "a night"],
+	["scaling_kills_most_points", "  points", 0.0, 300.0, 5.0, "%"],
+	["scaling_buildings_from_day", "Few gooblin buildings from day", 1.0, 20.0, 1.0, ""],
+	["scaling_buildings_few", "Few buildings: under", 1.0, 20.0, 1.0, ""],
+	["scaling_buildings_points", "  points", 0.0, 300.0, 5.0, "%"],
 ]
 ## The dev menu's sliders are laid out in this many columns.
 const SLIDER_COLUMNS := 3
@@ -187,6 +212,11 @@ var _grass_button: Button
 var _brush: Label
 var _stats: Label
 var _dev_panel: PanelContainer
+var _dev_scroll: ScrollContainer
+var _model_pick: OptionButton
+var _model_ids: Array[String] = []
+var _scaling_panel: PanelContainer
+var _scaling_report: Label
 ## What the thing under the mouse is (a goblin cave or building), by the pointer.
 var _tip_panel: PanelContainer
 var _tip: Label
@@ -1163,9 +1193,13 @@ func _build_dev_menu(root: Control) -> void:
 	_dev_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_dev_panel.position = Vector2(-12, 132)
 	root.add_child(_dev_panel)
+	# (Scrolls when it is taller than the window.)
+	_dev_scroll = ScrollContainer.new()
+	_dev_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_dev_panel.add_child(_dev_scroll)
 	var dev := VBoxContainer.new()
 	dev.add_theme_constant_override("separation", 4)
-	_dev_panel.add_child(dev)
+	_dev_scroll.add_child(dev)
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 16)
 	dev.add_child(top)
@@ -1205,6 +1239,20 @@ func _build_dev_menu(root: Control) -> void:
 	advance.tooltip_text = "Five minutes go by at once"
 	advance.pressed.connect(func() -> void: time_advance_requested.emit())
 	cheats.add_child(advance)
+	var scaling := _button("Scaling")
+	scaling.tooltip_text = "Scaling difficulty: its checks and points, and how much stronger the gooblins are now."
+	scaling.pressed.connect(func() -> void: _scaling_panel.visible = not _scaling_panel.visible)
+	cheats.add_child(scaling)
+	var model_row := HBoxContainer.new()
+	model_row.add_theme_constant_override("separation", 8)
+	dev.add_child(model_row)
+	model_row.add_child(_text("Creature model", 13))
+	_model_pick = OptionButton.new()
+	_model_pick.focus_mode = Control.FOCUS_NONE
+	_model_pick.item_selected.connect(func(i: int) -> void:
+		if i >= 0 and i < _model_ids.size():
+			creature_model_requested.emit(_model_ids[i]))
+	model_row.add_child(_model_pick)
 
 	dev.add_child(_heading("Terrain tools"))
 	var sculpt := HBoxContainer.new()
@@ -1262,6 +1310,52 @@ func _build_dev_menu(root: Control) -> void:
 	_stats.modulate = Color(1, 1, 1, 0.8)
 	_stats.add_theme_font_size_override("font_size", 12)
 	dev.add_child(_stats)
+	_build_scaling_menu(root)
+
+
+## The Scaling menu (the dev menu's Scaling button): scaling difficulty's
+## sliders, and what it is doing now.
+func _build_scaling_menu(root: Control) -> void:
+	_scaling_panel = PanelContainer.new()
+	_scaling_panel.set_anchors_preset(Control.PRESET_CENTER_LEFT)
+	_scaling_panel.position = Vector2(12, 120)
+	_scaling_panel.visible = false
+	root.add_child(_scaling_panel)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 3)
+	_scaling_panel.add_child(box)
+	box.add_child(_heading("Scaling difficulty"))
+	var note := _text("Each check in effect adds its points (percent) to the gooblins' spawning, Gooblin Junk and building speed.", 12)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	note.custom_minimum_size.x = 380
+	box.add_child(note)
+	for s in SCALING_SLIDERS:
+		box.add_child(_setting_row(s))
+	_scaling_report = _text("", 12)
+	_scaling_report.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_scaling_report.modulate = Color(1.0, 0.9, 0.6)
+	box.add_child(_scaling_report)
+	var close := _button("Close")
+	close.pressed.connect(func() -> void: _scaling_panel.visible = false)
+	box.add_child(close)
+
+
+func is_scaling_menu_open() -> bool:
+	return _scaling_panel != null and _scaling_panel.visible
+
+
+func set_scaling_report(text: String) -> void:
+	_scaling_report.text = text
+
+
+## The dev menu's Creature model: `models` ([name, id] each) and the one worn.
+func set_creature_models(models: Array, current: String) -> void:
+	_model_pick.clear()
+	_model_ids.clear()
+	for entry: Array in models:
+		_model_pick.add_item(entry[0])
+		_model_ids.append(entry[1])
+	_model_pick.select(maxi(0, _model_ids.find(current)))
 
 
 func _setting_row(s: Array) -> Control:
@@ -1588,6 +1682,10 @@ func set_settings(values: Dictionary) -> void:
 
 func set_dev_visible(shown: bool) -> void:
 	_dev_panel.visible = shown
+	if not shown:
+		_scaling_panel.visible = false
+	# (Never taller than the window: it scrolls.)
+	_dev_scroll.custom_minimum_size = Vector2(0.0, maxf(200.0, get_viewport().get_visible_rect().size.y - 170.0))
 	_update_build_tooltips()
 
 

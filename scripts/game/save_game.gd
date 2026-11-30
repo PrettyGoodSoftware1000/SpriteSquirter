@@ -82,6 +82,8 @@ static func load_game(path: String) -> String:
 	if world.is_empty():
 		return "The island in %s is damaged." % path.get_file()
 	Game.creature_kind = str(data.creature_kind)
+	Game.creature_model = str(data.get("creature_model", ""))
+	Game.scaling_difficulty = bool(data.get("scaling_difficulty", false))
 	var settings: Dictionary = data.get("settings", {})
 	for key: String in settings:
 		if Game.DEFAULT_SETTINGS.has(key):
@@ -107,10 +109,12 @@ static func collect(play: PlayMode) -> Dictionary:
 		"version": VERSION,
 		"game_version": str(ProjectSettings.get_setting("application/config/version", "")),
 		"creature_kind": Game.creature_kind,
+		"creature_model": Game.creature_model,
+		"scaling_difficulty": Game.scaling_difficulty,
 		"settings": Game.settings.duplicate(),
 		"world": _world(play, caves),
 		"village": {
-			"center": _vec(v.center), "resources": v.resources.duplicate(), "wanted": v.wanted.duplicate(),
+			"center": _vec(v.center), "resources": v.resources.duplicate(), "wanted": v.wanted.duplicate(), "lost": v.lost,
 			"researched": v.researched.keys(), "research_jobs": v.research_jobs.duplicate(true),
 			"spells_known": v.spells_known.keys(), "spell_slots": Array(v.spell_slots), "spell_jobs": v.spell_jobs.duplicate(true),
 			"birth_progress": v.birth_progress, "hungry_for": v.hungry_for, "stored": v._stored.duplicate(),
@@ -122,7 +126,7 @@ static func collect(play: PlayMode) -> Dictionary:
 		"cooldowns": play._cooldowns.duplicate(),
 		"day": {"time": play.day_cycle.time, "day": play.day_cycle.day},
 		"raids": {"nights": play.raids.nights, "build_timer": play.raids._build_timer, "balrog_timer": play.raids._balrog_timer,
-			"kinds_left": Array(play.raids._kinds_left), "junk": play.raids.junk},
+			"kinds_left": Array(play.raids._kinds_left), "junk": play.raids.junk, "goblins_killed": play.raids.goblins_killed},
 		"buildings": [], "bridges": [], "sites": [], "fields": [], "people": [], "others": [], "goblins": [], "balrogs": [],
 	}
 	# The neutral villages (their buildings, people and so on say which).
@@ -204,16 +208,46 @@ static func collect(play: PlayMode) -> Dictionary:
 			(data.others as Array).append(entry)
 	var c := play.creature
 	if is_instance_valid(c):
-		data["creature"] = {"pos": _vec(c.global_position), "yaw": c.rotation.y, "age": c.age, "growth_paid": c.growth_paid, "resurrections": c.resurrections,
-			"talents": c.talents.keys(), "talent_high": c.talent_high,
-			"hp": c.hp, "dead": c.knocked_out, "levels": c.levels.duplicate(), "used": c.used.duplicate(),
-			"stamina": c.stamina, "magicko": c.magicko,
-			"knowledge": c.mind.knowledge.duplicate(true), "behavior": c.mind.behavior.duplicate(true), "seeds_thrown": c.mind.seeds_thrown}
+		data["creature"] = creature_record(c)
 	for node in tree.get_nodes_in_group("balrogs"):
 		var b := node as Balrog
 		if b != null and not b.knocked_out:
 			(data.balrogs as Array).append({"pos": _vec(b.global_position), "age": b.age, "hp": b.hp})
 	return data
+
+
+## What there is to keep of creature `c` (in a saved game, or across a
+## change of its model).
+static func creature_record(c: Creature) -> Dictionary:
+	return {"pos": _vec(c.global_position), "yaw": c.rotation.y, "age": c.age, "growth_paid": c.growth_paid, "resurrections": c.resurrections,
+		"talents": c.talents.keys(), "talent_high": c.talent_high,
+		"hp": c.hp, "dead": c.knocked_out, "levels": c.levels.duplicate(), "used": c.used.duplicate(),
+		"stamina": c.stamina, "magicko": c.magicko,
+		"knowledge": c.mind.knowledge.duplicate(true), "behavior": c.mind.behavior.duplicate(true), "seeds_thrown": c.mind.seeds_thrown}
+
+
+## Puts creature_record() `cd` back into `beast`.
+static func apply_creature(beast: Creature, cd: Dictionary) -> void:
+	beast.age = float(cd.age)
+	beast.growth_paid = int(cd.growth_paid)
+	beast.resurrections = int(cd.get("resurrections", 0))
+	beast.talent_high = int(cd.get("talent_high", 0))
+	for id: Variant in cd.get("talents", []):
+		beast.talents[str(id)] = true
+	beast._grow(0.0)
+	for stat: String in cd.get("levels", {}):
+		beast.levels[stat] = int(cd.levels[stat])
+	for stat: String in cd.get("used", {}):
+		beast.used[stat] = float(cd.used[stat])
+	beast._grow(0.0)
+	beast.hp = clampf(float(cd.hp), 1.0, beast.max_hp)
+	beast.stamina = float(cd.get("stamina", beast.stamina))
+	beast.magicko = float(cd.get("magicko", beast.magicko))
+	for key: String in cd.get("knowledge", {}):
+		beast.mind.knowledge[key] = cd.knowledge[key]
+	for key: String in cd.get("behavior", {}):
+		beast.mind.behavior[key] = cd.behavior[key]
+	beast.mind.seeds_thrown = int(cd.get("seeds_thrown", 0))
 
 
 static func _role(p: Villager) -> String:
@@ -343,6 +377,7 @@ static func restore(play: PlayMode, d: Dictionary) -> void:
 	var vd: Dictionary = d.village
 	v.founded = true
 	v.center = _v3(vd.center)
+	v.lost = int(vd.get("lost", 0))
 	for res: String in vd.get("resources", {}):
 		v.resources[res] = float(vd.resources[res])
 	for role: String in vd.get("wanted", {}):
@@ -407,6 +442,7 @@ static func restore(play: PlayMode, d: Dictionary) -> void:
 	play.raids._balrog_timer = float(rd.get("balrog_timer", 3.0))
 	play.raids._kinds_left.assign(rd.get("kinds_left", []))
 	play.raids.junk = float(rd.get("junk", 0.0))
+	play.raids.goblins_killed = int(rd.get("goblins_killed", 0))
 
 	# Buildings, then the bridges between them and what is being built.
 	var made: Array[Destructible] = []
@@ -554,26 +590,7 @@ static func restore(play: PlayMode, d: Dictionary) -> void:
 	var cd: Dictionary = d.get("creature", {})
 	if not cd.is_empty():
 		var beast := play._make_creature(_v3(cd.pos), float(cd.yaw))
-		beast.age = float(cd.age)
-		beast.growth_paid = int(cd.growth_paid)
-		beast.resurrections = int(cd.get("resurrections", 0))
-		beast.talent_high = int(cd.get("talent_high", 0))
-		for id: Variant in cd.get("talents", []):
-			beast.talents[str(id)] = true
-		beast._grow(0.0)
-		for stat: String in cd.get("levels", {}):
-			beast.levels[stat] = int(cd.levels[stat])
-		for stat: String in cd.get("used", {}):
-			beast.used[stat] = float(cd.used[stat])
-		beast._grow(0.0)
-		beast.hp = clampf(float(cd.hp), 1.0, beast.max_hp)
-		beast.stamina = float(cd.get("stamina", beast.stamina))
-		beast.magicko = float(cd.get("magicko", beast.magicko))
-		for key: String in cd.get("knowledge", {}):
-			beast.mind.knowledge[key] = cd.knowledge[key]
-		for key: String in cd.get("behavior", {}):
-			beast.mind.behavior[key] = cd.behavior[key]
-		beast.mind.seeds_thrown = int(cd.get("seeds_thrown", 0))
+		apply_creature(beast, cd)
 	for bd: Dictionary in d.get("balrogs", []):
 		var balrog := play.raids.hatch_balrog(true)
 		if balrog == null:

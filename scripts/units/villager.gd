@@ -1528,6 +1528,9 @@ func _enemies_near_village() -> bool:
 	var vil := my_village()
 	if not is_instance_valid(vil):
 		return false
+	# (0.73: any enemy within Balance "combat_range" of one of its buildings.)
+	if vil.founded:
+		return vil.under_attack()
 	for node in get_tree().get_nodes_in_group("goblins"):
 		var g := node as Villager
 		if g.is_alive() and not g.charmed() and vil.in_territory(g.global_position):
@@ -3041,9 +3044,14 @@ func _cast_at(foe: Node3D, to: Vector3, delta: float) -> void:
 
 ## Loses health to a blow. Fighters hit back. Up on a post, nothing that
 ## fights hand to hand (or a giant) can reach it: only arrows and spells.
-func take_hit(amount: float, from: Node3D) -> void:
+## Hurts it by `amount` (`from` whoever did it; `ranged` for an arrow or
+## anything else shot from afar: a Storm Banshee takes Balance
+## "banshee_ranged_share" of that).
+func take_hit(amount: float, from: Node3D, ranged := false) -> void:
 	if state == State.DEAD or state == State.HELD:
 		return
+	if ranged and banshee:
+		amount *= Balance.num("banshee_ranged_share")
 	if on_post() and (from is Creature or (from is Villager and not (from as Villager).archer)):
 		return
 	hp -= amount
@@ -3590,6 +3598,12 @@ func _die(charred: bool) -> void:
 		return
 	var was := state
 	state = State.DEAD
+	# (Counted for scaling difficulty: the village's dead, and the gooblins'.)
+	if goblin:
+		if GoblinRaids.current != null:
+			GoblinRaids.current.goblins_killed += 1
+	elif owned and not skeleton and is_instance_valid(Game.village):
+		Game.village.lost += 1
 	if not goblin and not skeleton and was != State.BURNING:
 		Sound.play("scream", global_position)
 	for group in ["villagers", "people", "goblins", "ogres", "raiders", "soldiers", "wizards", "archers", "necromancers", "banshees", "skeletons"]:

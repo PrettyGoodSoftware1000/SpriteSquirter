@@ -396,6 +396,15 @@ func gather_facts(kind: String) -> Dictionary:
 
 ## True while enemies are inside the village's influence (a battle).
 func _battle_raging() -> bool:
+	# (0.73) Any enemy within Balance "combat_range" of one of the village's
+	# buildings: PlayerVillage.under_attack().
+	var vil := Game.village
+	if is_instance_valid(vil) and vil.founded:
+		return vil.under_attack()
+	return _battle_raging_old()
+
+
+func _battle_raging_old() -> bool:
 	# Only enemies inside the village's influence make a battle: goblins
 	# marching on it from outside do not.
 	var village := Game.village
@@ -731,11 +740,13 @@ func _spell_options(spell: String) -> Array:
 	var battle := _battle_raging()
 	var mischief := Balance.num("mischief_weight") * personality("mischief")
 	var reach := 45.0
+	# (Only within its range for the spell: the dev menu's creature_range_<spell>.)
+	var range_most := float(Game.settings.get("creature_range_" + spell, Balance.num("creature_range_" + spell)))
 	# The other giant (the balrog) is worth a spell by itself.
 	var fiend := creature._rival()
 	if fiend != null and (fiend.hostile or is_instance_valid(creature.duel_foe)):
 		var d := Vector2(fiend.global_position.x - creature.global_position.x, fiend.global_position.z - creature.global_position.z).length()
-		if d > 10.0 and d < 70.0 and (spell == "fireball" or spell == "lightning"):
+		if d > 10.0 and d < minf(70.0, range_most) and (spell == "fireball" or spell == "lightning"):
 			out.append({"pos": fiend.global_position, "base": 1.0, "facts": {"target": "enemy", "enemy": "balrog", "battle": battle}})
 	match spell:
 		"fireball":
@@ -806,6 +817,11 @@ func _spell_options(spell: String) -> Array:
 				var full := village.population() >= village.housing()
 				out.append({"pos": village.center, "base": 1.0 if low or full else mischief,
 					"facts": {"magicko": village.amount("magicko"), "housing_free": village.population() < village.housing(), "battle": battle}})
+	# Nothing beyond its range for the spell.
+	var me := creature.global_position
+	out = out.filter(func(choice: Dictionary) -> bool:
+		var p: Vector3 = choice.pos
+		return Vector2(p.x - me.x, p.z - me.z).length() <= range_most)
 	return out
 
 

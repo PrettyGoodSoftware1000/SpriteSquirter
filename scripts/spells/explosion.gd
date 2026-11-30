@@ -40,7 +40,7 @@ static func detonate(pos: Vector3, radius: float, friendly := 1.0, hostile := fa
 		if hostile and d.is_in_group("goblin_buildings"):
 			continue
 		d.damage(Balance.num("fireball_building_damage") * falloff * power, pos, 16.0 * falloff + 4.0)
-		if not d.destroyed and randf() < 0.5 + 0.5 * falloff:
+		if not d.destroyed and randf() < (0.5 + 0.5 * falloff) * d.fire_share():
 			d.ignite()
 
 	if not hostile:

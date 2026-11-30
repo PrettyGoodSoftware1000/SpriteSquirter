@@ -227,6 +227,7 @@ func _ready() -> void:
 	hud.grass_requested.connect(_cycle_grass)
 	hud.ruler_requested.connect(func() -> void: _set_mode(Mode.COMMAND if mode == Mode.RULER else Mode.RULER))
 	hud.setting_changed.connect(func(key: String, value: float) -> void: Game.settings[key] = value)
+	hud.creature_model_requested.connect(swap_creature_model)
 	hud.sliders_save_requested.connect(func() -> void: _slider_dialog(true))
 	hud.sliders_load_requested.connect(func() -> void: _slider_dialog(false))
 	hud.jobs_changed.connect(func(role: String, change: int) -> void:
@@ -302,6 +303,7 @@ func _process(delta: float) -> void:
 	_update_ghost()
 	_update_spell_cursor()
 	_update_cursor_shake(delta)
+	_update_neutral_highlight(delta)
 	_update_wall()
 	var tip := _goblin_tip() if not _choosing else ""
 	if tip == "" and not _choosing:
@@ -615,7 +617,7 @@ func _store_under(b: Destructible, p: Vector3) -> bool:
 
 ## The player's creature (Game.creature_kind), at `pos` facing `facing`.
 func _make_creature(pos: Vector3, facing: float) -> Creature:
-	creature = Creature.make(Game.creature_kind)
+	creature = Creature.make(Game.creature_kind, Game.creature_model)
 	creature.name = "Creature"
 	Game.world_root.add_child(creature)
 	creature.knocked_down.connect(func() -> void:
@@ -623,7 +625,37 @@ func _make_creature(pos: Vector3, facing: float) -> Creature:
 	creature.got_up.connect(func() -> void: _announce(Texts.line("creature_resurrected", {"creature": creature.species_name().to_lower()})))
 	creature.place(pos, facing)
 	Game.creature = creature
+	hud.set_creature_models(Creature.models_for(Game.creature_kind), Game.creature_model)
 	return creature
+
+
+## The dev menu's Creature model: the creature wears model `model` from now
+## on (Creature.models_for()), all else kept (its growth, health, levels,
+## talents, what it has learned and how it was trained).
+func swap_creature_model(model: String) -> void:
+	if creature == null or model == Game.creature_model:
+		return
+	var record := SaveGame.creature_record(creature)
+	var dead := creature.knocked_out
+	var at := creature.global_position
+	var facing := creature.heading
+	creature.queue_free()
+	Game.creature_model = model
+	_make_creature(at, facing)
+	SaveGame.apply_creature(creature, record)
+	if dead:
+		# (Still dead, and no smaller for it: waiting at the Shrine.)
+		creature.knocked_out = true
+		creature.hp = 0.0
+	Game.effects.spawn_dust(creature.global_position, 2.0 * creature.size)
+	hud.set_hint("Your %s now wears %s." % [creature.species_name().to_lower(), _model_name(model)])
+
+
+func _model_name(model: String) -> String:
+	for entry in Creature.models_for(Game.creature_kind):
+		if entry[1] == model:
+			return entry[0]
+	return model
 
 
 # --- Modes --------------------------------------------------------------------
@@ -1335,6 +1367,88 @@ func _update_wall() -> void:
 		_wall.show_at(village.center, village.influence())
 
 
+# --- Neutral villages under the pointer --------------------------------------------
+
+## The neutral village whose buildings and people are outlined now (null:
+## none), what was outlined, and when to look again.
+var _highlit: NeutralVillage = null
+var _highlit_nodes: Array[GeometryInstance3D] = []
+var _highlight_timer := 0.0
+var _highlight_refresh := 0.0
+static var _outline_blue: ShaderMaterial
+static var _outline_yellow: ShaderMaterial
+
+
+## The pointer on a neutral village's building or one of its people: that
+## village's buildings and people get a blue outline, every other neutral
+## village's a yellow one. Off it, the outlines go.
+func _update_neutral_highlight(delta: float) -> void:
+	_highlight_timer -= delta
+	if _highlight_timer > 0.0:
+		return
+	_highlight_timer = 0.15
+	var hovered := _neutral_under_pointer()
+	_highlight_refresh -= 0.15
+	if hovered == _highlit and (hovered == null or _highlight_refresh > 0.0):
+		return
+	# (Looked over again every second while it stays, for anyone new.)
+	_highlight_refresh = 1.0
+	_clear_highlight()
+	_highlit = hovered
+	if hovered == null:
+		return
+	if _outline_blue == null:
+		_outline_blue = _outline_of(Color(0.2, 0.5, 1.0))
+		_outline_yellow = _outline_of(Color(1.0, 0.85, 0.15))
+	for node in get_tree().get_nodes_in_group("neutral_villages"):
+		var nv := node as NeutralVillage
+		var look := _outline_blue if nv == hovered else _outline_yellow
+		var members: Array[Node] = get_tree().get_nodes_in_group(nv.buildings_group)
+		for v in nv.people():
+			members.append(v)
+		for member in members:
+			for g in member.find_children("*", "GeometryInstance3D", true, false):
+				var geo := g as GeometryInstance3D
+				if geo is MeshInstance3D:
+					geo.material_overlay = look
+					_highlit_nodes.append(geo)
+
+
+func _clear_highlight() -> void:
+	for geo in _highlit_nodes:
+		if is_instance_valid(geo):
+			geo.material_overlay = null
+	_highlit_nodes.clear()
+	_highlit = null
+
+
+## The neutral village whose building (or one of whose people) is under
+## the pointer, or null.
+func _neutral_under_pointer() -> NeutralVillage:
+	if _cursor_hit == null or get_viewport().gui_get_hovered_control() != null:
+		return null
+	var p: Vector3 = _cursor_hit
+	for node in get_tree().get_nodes_in_group("neutral_villages"):
+		var nv := node as NeutralVillage
+		for b in get_tree().get_nodes_in_group(nv.buildings_group):
+			var d := b as Destructible
+			if d != null and not d.destroyed and Vector2(d.global_position.x - p.x, d.global_position.z - p.z).length() < d.footprint:
+				return nv
+		for v in nv.people():
+			if Vector2(v.global_position.x - p.x, v.global_position.z - p.z).length() < 1.3:
+				return nv
+	return null
+
+
+## A thick coloured outline, drawn over a mesh as an overlay.
+static func _outline_of(color: Color) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = Art.shader("outline")
+	m.set_shader_parameter("ink_color", Color(color.r, color.g, color.b))
+	m.set_shader_parameter("width", 2.4)
+	return m
+
+
 ## True while the screen point `point` (the pointer) is on the player's
 ## raven, in the air or on the ground.
 func _raven_at_screen(point: Vector2) -> bool:
@@ -1930,6 +2044,8 @@ func _update_ui() -> void:
 	hud.update_spells(village.amount("magicko"), costs, cooling, states, not _choosing)
 	hud.update_creature(creature)
 	hud.update_buffs(village, creature, self)
+	if hud.is_scaling_menu_open():
+		hud.set_scaling_report(raids.scaling_report())
 	_update_toggle_buffs()
 	hud.set_blood(village.blood_active())
 	if hud.is_build_menu_open():

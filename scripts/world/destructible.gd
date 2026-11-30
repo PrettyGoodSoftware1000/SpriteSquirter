@@ -71,8 +71,14 @@ func damage(amount: float, from: Vector3, force: float) -> void:
 	hp -= amount
 	if hp <= 0.0:
 		shatter(from, force)
-	elif amount > 15.0 and randf() < flammability + 0.5:
+	elif amount > 15.0 and randf() < (flammability + 0.5) * fire_share():
 		ignite()
+
+
+## How readily it catches fire, as a share: Balance "building_fire_share"
+## for a building (0.73), all of it for a tree.
+func fire_share() -> float:
+	return Balance.num("building_fire_share") if is_building else 1.0
 
 
 ## Crushed by a giant foot.

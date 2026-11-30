@@ -133,6 +133,11 @@ var birth_progress := 0.0
 
 ## How many warriors and wizards the player asked for.
 var wanted := {"warrior": 0, "archer": 0, "wizard": 0, "necromancer": 0, "fey_archer": 0, "banshee": 0}
+## under_attack(), and when it was last looked at.
+var _attacked := false
+var _attack_checked_at := -INF
+## How many of its people have died (for scaling difficulty).
+var lost := 0
 ## Storm Spire -> when (Game.now) it may strike with chain lightning again.
 var _spire_ready := {}
 ## Kinky Fey Stuff: until then (Game.now) births come twice as fast and
@@ -1473,6 +1478,12 @@ func work(v: Villager, delta: float) -> void:
 			# (Goblin builders go back to their cave for more between spells of work.)
 			if site and Vector2(v.global_position.x - site.global_position.x, v.global_position.z - site.global_position.z).length() < site.footprint + 4.0:
 				site.add_work(delta)
+			var mend := v.job_target as Destructible
+			if mend != null and site == null and Vector2(v.global_position.x - mend.global_position.x, v.global_position.z - mend.global_position.z).length() < mend.footprint + 4.0:
+				# Mending it.
+				mend.hp = minf(mend.max_hp, mend.hp + Balance.num("repair_per_second") * delta)
+				if not _needs_repair(mend):
+					v.clear_job()
 		"train":
 			var post := v.job_target as Node3D
 			var entry: Dictionary = _training.get(post, {})
@@ -1583,6 +1594,10 @@ func _assign_jobs() -> void:
 			continue
 		if is_instance_valid(v.job_target) and sites.has(v.job_target) and crew.get(v.job_target, 0) < most:
 			crew[v.job_target] = crew.get(v.job_target, 0) + 1
+		elif is_instance_valid(v.job_target) and v.job_target is Destructible and _needs_repair(v.job_target as Destructible) \
+				and crew.get(v.job_target, 0) < maxi(1, roundi(Balance.num("repair_crew"))):
+			# (Mending a building.)
+			crew[v.job_target] = crew.get(v.job_target, 0) + 1
 		else:
 			v.clear_job()
 	for node in sites:
@@ -1593,6 +1608,20 @@ func _assign_jobs() -> void:
 			if v == null:
 				break
 			v.assign_job("build", site.work_spot(have, most), site)
+			have += 1
+	# Repairs (0.73): by day, builders and then unassigned workers mend the
+	# village's damaged buildings, a few to each (Balance "repair_crew").
+	var mending := damaged_buildings()
+	var repair_most := maxi(1, roundi(Balance.num("repair_crew")))
+	for b in mending:
+		var have: int = crew.get(b, 0)
+		while have < repair_most:
+			var v := _next_builder(workers, b.global_position, false)
+			if v == null:
+				break
+			var a := randf() * TAU
+			v.assign_job("build", b.global_position + Vector3(cos(a), 0.0, sin(a)) * (b.footprint + 0.8), b)
+			crew[b] = have + 1
 			have += 1
 
 	var counts := {"lumber": 0, "stone": 0, "food": 0}
@@ -1715,6 +1744,69 @@ func _role_count(role: String) -> int:
 	for node in get_tree().get_nodes_in_group(buildings_group):
 		var b := node as Destructible
 		if b != null and not b.destroyed and BuildingCatalog.role(b.get_meta("kind", "")) == role:
+			n += 1
+	return n
+
+
+## True for one of the village's buildings that wants mending: hurt, not
+## burning or fallen, and only by day.
+func _needs_repair(b: Destructible) -> bool:
+	return is_instance_valid(b) and not b.destroyed and not b.burning and b.hp < b.max_hp - 0.5 \
+		and b.is_in_group(buildings_group) and not (is_instance_valid(Game.day_cycle) and Game.day_cycle.is_night())
+
+
+## The village's buildings that want mending, most hurt first.
+func damaged_buildings() -> Array[Destructible]:
+	var out: Array[Destructible] = []
+	if is_instance_valid(Game.day_cycle) and Game.day_cycle.is_night():
+		return out
+	for node in get_tree().get_nodes_in_group(buildings_group):
+		var b := node as Destructible
+		if b != null and _needs_repair(b) and float(b.get_meta("blocked_until", 0.0)) <= Game.now:
+			out.append(b)
+	out.sort_custom(func(a: Destructible, c: Destructible) -> bool: return a.hp / a.max_hp < c.hp / c.max_hp)
+	return out
+
+
+## True while an enemy (a gooblin, not charmed, or the balrog) is within
+## Balance "combat_range" of any of the village's buildings: "in a fight"
+## (0.73; it used to be: inside the influence). Looked at twice a second.
+func under_attack() -> bool:
+	if Game.now < _attack_checked_at + 0.5:
+		return _attacked
+	_attack_checked_at = Game.now
+	_attacked = false
+	var reach := Balance.num("combat_range")
+	var spots: Array[Vector3] = []
+	for node in get_tree().get_nodes_in_group(buildings_group):
+		var b := node as Destructible
+		if b != null and not b.destroyed:
+			spots.append(b.global_position)
+	if spots.is_empty():
+		spots.append(center)
+	var foes: Array[Vector3] = []
+	for node in get_tree().get_nodes_in_group("goblins"):
+		var g := node as Villager
+		if g != null and g.is_alive() and not g.charmed():
+			foes.append(g.global_position)
+	for node in get_tree().get_nodes_in_group("balrogs"):
+		var bal := node as Creature
+		if not bal.knocked_out:
+			foes.append(bal.global_position)
+	for f in foes:
+		for s in spots:
+			if absf(f.x - s.x) < reach and absf(f.z - s.z) < reach and Vector2(f.x - s.x, f.z - s.z).length() < reach:
+				_attacked = true
+				return true
+	return false
+
+
+## The village's fighters: warriors, archers, Fey Archers, mages,
+## necromancers and Storm Banshees.
+func fighters() -> int:
+	var n := 0
+	for v in people():
+		if v.soldier or v.archer or v.wizard or v.banshee:
 			n += 1
 	return n
 

@@ -21,6 +21,20 @@ const DEFAULT_SETTINGS := {
 	"goblin_build_speed": 5.0, # how many times as fast the goblins start and finish buildings
 	"goblin_junk_rate": 50.0, # Gooblin Junk the gooblins get a minute on the first day...
 	"goblin_junk_per_day": 10.0, # ...and this much more a minute for every day after
+	# The creature's spell ranges (0.73): from balancing.txt's
+	# creature_range_<spell> when the game starts (apply_balance_settings()).
+	"creature_range_fireball": 70.0, "creature_range_lightning": 70.0, "creature_range_roots": 70.0,
+	"creature_range_rain": 60.0, "creature_range_blood": 45.0,
+	# Scaling difficulty (0.73; the dev menu's Scaling): each check that
+	# says the player is thrashing the gooblins adds its points (percent)
+	# to their spawning, junk and building speed, up to scaling_most.
+	"scaling_most": 300.0,
+	"scaling_fighters_many": 10.0, "scaling_fighters_many_points": 50.0,
+	"scaling_fighters_most": 20.0, "scaling_fighters_most_points": 100.0,
+	"scaling_losses_from_day": 5.0, "scaling_losses_per_day": 2.0, "scaling_losses_points": 75.0,
+	"scaling_kills_many": 60.0, "scaling_kills_many_points": 50.0,
+	"scaling_kills_most": 150.0, "scaling_kills_most_points": 100.0,
+	"scaling_buildings_from_day": 4.0, "scaling_buildings_few": 3.0, "scaling_buildings_points": 75.0,
 	"sapling_rate": 2.0, # saplings the village plants a minute (balancing.txt saplings_per_minute)
 	"villager_detail": 300.0, # metres from the camera within which villagers are drawn in full detail (300: always)
 	"construction_rate": 1.0, # how many times as fast the village's buildings go up
@@ -53,6 +67,12 @@ var neutral_villages := 1
 ## Only the smoke test turns it on; a random island is otherwise bare start
 ## locations and one cave.
 var built_up_islands := false
+## Scaling difficulty (the launch screen's option, 0.73): the gooblins grow
+## stronger the harder the player is beating them (GoblinRaids.scaling).
+var scaling_difficulty := false
+## The creature's model, for the dev menu's Creature model ("" its own; see
+## Creature.models_for()).
+var creature_model := ""
 ## mode: "menu", "play" or "editor". map_path: a saved map, or "" for a
 ## world made from world_seed. size: map size for a world made from a seed.
 ## map_data: a map held in memory instead of a file (the editor uses it to
@@ -78,9 +98,17 @@ var now := 0.0
 var _paths: PathGrid
 
 
+## The dev menu sliders whose starting values are balancing.txt's: the
+## sapling rate and the creature's spell ranges.
+func apply_balance_settings() -> void:
+	settings.sapling_rate = Balance.num("saplings_per_minute")
+	for spell: String in ["fireball", "lightning", "roots", "rain", "blood"]:
+		settings["creature_range_" + spell] = Balance.num("creature_range_" + spell)
+
+
 func _ready() -> void:
 	Balance.load_file()
-	settings.sapling_rate = Balance.num("saplings_per_minute")
+	apply_balance_settings()
 	Texts.load_file()
 	ActionTable.load_file()
 	Villager.apply_balance()

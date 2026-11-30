@@ -97,6 +97,14 @@ var _site_timer := 0.0
 var _balrog_timer := 3.0
 ## The kinds of building the goblins have yet to put up in this round.
 var _kinds_left: Array[String] = []
+## Scaling difficulty (0.73, when the launch screen's option is on): how
+## much stronger the gooblins are made, as a share (1.5 = +150%), and which
+## of the checks are in effect (for the dev menu's Scaling); see
+## _update_scaling(). Their kills, and the village's dead, are counted.
+var scaling := 0.0
+var scaling_checks: Array[String] = []
+var goblins_killed := 0
+var _scaling_timer := 0.0
 ## The goblins' Gooblin Junk, what they build with.
 var junk := 0.0
 var _day_cycle: DayCycle
@@ -114,10 +122,66 @@ func setup(day_cycle: DayCycle) -> void:
 		_caves.append(node as Node3D)
 
 
+## Scaling difficulty: each check that says the player is thrashing the
+## gooblins adds its points (percent, the dev menu's Scaling sliders) to
+## `scaling`, up to "scaling_most": many fighters (and very many), few of
+## the village's people lost a day from a given day, many gooblins killed a
+## night (and very many), few gooblin buildings from a given day.
+func _update_scaling() -> void:
+	scaling_checks.clear()
+	var village := Game.village
+	if not Game.scaling_difficulty or not is_instance_valid(village) or not village.founded:
+		scaling = 0.0
+		return
+	var s: Dictionary = Game.settings
+	var day := _day_cycle.day if _day_cycle != null else 1
+	var points := 0.0
+	var fighters := village.fighters()
+	if fighters >= roundi(s.scaling_fighters_many):
+		points += s.scaling_fighters_many_points
+		scaling_checks.append("%d fighters (%d or more): +%d%%" % [fighters, roundi(s.scaling_fighters_many), roundi(s.scaling_fighters_many_points)])
+	if fighters >= roundi(s.scaling_fighters_most):
+		points += s.scaling_fighters_most_points
+		scaling_checks.append("%d fighters (%d or more): +%d%% more" % [fighters, roundi(s.scaling_fighters_most), roundi(s.scaling_fighters_most_points)])
+	var losses_a_day := float(village.lost) / float(maxi(day, 1))
+	if day >= roundi(s.scaling_losses_from_day) and losses_a_day < s.scaling_losses_per_day:
+		points += s.scaling_losses_points
+		scaling_checks.append("%d villagers lost in %d days (under %s a day): +%d%%" % [village.lost, day, _num(s.scaling_losses_per_day), roundi(s.scaling_losses_points)])
+	var kills_a_night := float(goblins_killed) / float(maxi(nights, 1))
+	if nights >= 1 and kills_a_night >= s.scaling_kills_many:
+		points += s.scaling_kills_many_points
+		scaling_checks.append("%s gooblins killed a night (%d or more): +%d%%" % [_num(kills_a_night), roundi(s.scaling_kills_many), roundi(s.scaling_kills_many_points)])
+	if nights >= 1 and kills_a_night >= s.scaling_kills_most:
+		points += s.scaling_kills_most_points
+		scaling_checks.append("%s gooblins killed a night (%d or more): +%d%% more" % [_num(kills_a_night), roundi(s.scaling_kills_most), roundi(s.scaling_kills_most_points)])
+	var built := get_tree().get_nodes_in_group("goblin_buildings").size()
+	if day >= roundi(s.scaling_buildings_from_day) and built < roundi(s.scaling_buildings_few):
+		points += s.scaling_buildings_points
+		scaling_checks.append("%d gooblin buildings on day %d (under %d): +%d%%" % [built, day, roundi(s.scaling_buildings_few), roundi(s.scaling_buildings_points)])
+	scaling = minf(points, s.scaling_most) / 100.0
+
+
+## What the dev menu's Scaling shows: the scaling now and what makes it.
+func scaling_report() -> String:
+	if not Game.scaling_difficulty:
+		return "Scaling difficulty is off (it is chosen on the launch screen)."
+	var village := Game.village
+	var lines := PackedStringArray(["Gooblins now +%d%%: spawning, Gooblin Junk and building speed x%s" % [roundi(scaling * 100.0), _num(scaling_factor())]])
+	if is_instance_valid(village) and village.founded:
+		var day := _day_cycle.day if _day_cycle != null else 1
+		lines.append("Fighters %d   Villagers lost %d by day %d   Gooblins killed %d in %d nights   Gooblin buildings %d" % [
+			village.fighters(), village.lost, day, goblins_killed, nights, get_tree().get_nodes_in_group("goblin_buildings").size()])
+	if scaling_checks.is_empty():
+		lines.append("No check is in effect.")
+	for line in scaling_checks:
+		lines.append("  " + line)
+	return "\n".join(lines)
+
+
 ## Gooblin Junk a minute now: base_junk_rate(), and what the buildings
 ## that make it bring in.
 func junk_rate() -> float:
-	return base_junk_rate() + buildings_junk_rate()
+	return (base_junk_rate() + buildings_junk_rate()) * scaling_factor()
 
 
 ## The dev menu's goblin_junk_rate, and goblin_junk_per_day more for every
@@ -147,14 +211,19 @@ static func junk_cost(kind: String) -> float:
 ## Balance "neutral_goblin_spawn" more for every neutral village there was
 ## at the start.
 func spawn_rate() -> float:
-	return maxf(0.0, Game.settings.goblin_rate + neutral_start * Balance.num("neutral_goblin_spawn"))
+	return maxf(0.0, Game.settings.goblin_rate + neutral_start * Balance.num("neutral_goblin_spawn")) * scaling_factor()
+
+
+## How many times as strong scaling difficulty makes the gooblins now.
+static func scaling_factor() -> float:
+	return 1.0 + (current.scaling if current != null and Game.scaling_difficulty else 0.0)
 
 
 ## How many times as fast the goblins build: the dev menu's goblin build
 ## speed, and Balance "neutral_goblin_build_speed" percent more for every
 ## neutral village there was at the start.
 static func build_speed() -> float:
-	return Game.settings.goblin_build_speed * (1.0 + neutral_start * Balance.num("neutral_goblin_build_speed"))
+	return Game.settings.goblin_build_speed * (1.0 + neutral_start * Balance.num("neutral_goblin_build_speed")) * scaling_factor()
 
 
 ## The goblins' raids at work in this game (for hurt_cave()).
@@ -237,6 +306,10 @@ func _process(delta: float) -> void:
 		_spawned[cave] = due
 	_bounce_back(delta)
 	junk += junk_rate() / 60.0 * delta
+	_scaling_timer -= delta
+	if _scaling_timer <= 0.0:
+		_scaling_timer = 5.0
+		_update_scaling()
 	if get_tree().get_nodes_in_group("balrogs").size() < roundi(Balance.num("balrogs")):
 		_balrog_timer -= delta
 		if _balrog_timer <= 0.0:
@@ -377,11 +450,12 @@ func start_building(kind := "") -> ConstructionSite:
 			return null
 	var footprint := 3.4
 	var terrain := Game.terrain
-	for attempt in 160:
+	# (0.73: further and further out, up to about 250 m, when nearer is blocked.)
+	for attempt in 260:
 		var cave := caves[randi() % caves.size()]
 		# (Before the cave at first, then all round it, further and further out.)
 		var a: float = cave.get_meta("facing", 0.0) + randf_range(-2.0, 2.0) * minf(1.0 + attempt / 40.0, PI / 2.0)
-		var out := 17.0 + attempt * 0.6
+		var out := 17.0 + attempt * 0.9
 		var p := cave.global_position + Vector3(sin(a), 0.0, cos(a)) * randf_range(out, out + 9.0)
 		if not _site_ok(p, footprint):
 			continue

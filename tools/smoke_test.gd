@@ -1143,6 +1143,69 @@ func _run() -> void:
 		_check(is_equal_approx(play.raids.junk_rate() - play.raids.base_junk_rate(), junk_makers)
 			and Balance.num("goblin_forge_junk_per_minute") > 0.0, "the buildings that make junk bring it in every minute (%.0f a minute)" % junk_makers)
 		play.raids.junk = junk_before
+		# Scaling difficulty: a check in effect adds its points to the gooblins.
+		var scaling_was: bool = Game.scaling_difficulty
+		var many_was: float = game.settings.scaling_fighters_many
+		var rate_unscaled := play.raids.spawn_rate()
+		Game.scaling_difficulty = true
+		game.settings.scaling_fighters_many = 0.0
+		play.raids._update_scaling()
+		var scaled := play.raids.scaling
+		var rate_scaled := play.raids.spawn_rate()
+		var report := play.raids.scaling_report()
+		_check(scaled >= game.settings.scaling_fighters_many_points / 100.0 - 0.001 and scaled <= game.settings.scaling_most / 100.0 + 0.001
+			and is_equal_approx(rate_scaled, rate_unscaled * (1.0 + scaled)) and report.contains("fighters"),
+			"scaling difficulty: each check in effect adds its points to the gooblins' spawning, junk and building (+%d%%)" % roundi(scaled * 100.0))
+		game.settings.scaling_fighters_many = many_was
+		Game.scaling_difficulty = scaling_was
+		play.raids._update_scaling()
+		# Buildings catch fire half as readily as trees do (building_fire_share).
+		var fire_test := BuildingFactory.create("treehouse", RandomNumberGenerator.new())
+		_check(is_equal_approx(fire_test.fire_share(), Balance.num("building_fire_share")) and Balance.num("building_fire_share") < 1.0,
+			"buildings catch fire building_fire_share as readily as before")
+		fire_test.free()
+		# In a fight: any enemy within combat_range of one of the village's buildings.
+		var some_building: Destructible = null
+		for node in get_tree().get_nodes_in_group("player_buildings"):
+			if node is Destructible and not (node as Destructible).destroyed:
+				some_building = node
+				break
+		var near_foe := WorldPopulator.spawn_villager(game.world_root, game.terrain, some_building.global_position + Vector3(Balance.num("combat_range") * 0.6, 0, 0), 0.2, true)
+		near_foe.process_mode = Node.PROCESS_MODE_DISABLED
+		village._attack_checked_at = -INF
+		var fight_on := village.under_attack() and beast.mind._battle_raging()
+		near_foe.queue_free()
+		_check(fight_on, "an enemy within combat_range of a building means a fight")
+		# The creature's spells only reach as far as their ranges.
+		var too_far := true
+		for spell_id: String in ["fireball", "rain", "roots", "lightning"]:
+			for choice: Dictionary in beast.mind._spell_options(spell_id):
+				var cp: Vector3 = choice.pos
+				if Vector2(cp.x - beast.global_position.x, cp.z - beast.global_position.z).length() > float(game.settings["creature_range_" + spell_id]) + 0.01:
+					too_far = false
+		_check(too_far and is_equal_approx(game.settings.creature_range_rain, Balance.num("creature_range_rain")) and is_equal_approx(Balance.num("creature_range_rain"), 60.0),
+			"the creature casts each spell only within its range (rain: creature_range_rain, 60 m)")
+		# Repairs: by day, builders and workers mend a damaged building.
+		var time_was: float = play.day_cycle.time
+		play.day_cycle.time = 0.3
+		var hurt_house := BuildingFactory.create("tall_house", RandomNumberGenerator.new())
+		game.world_root.add_child(hurt_house)
+		hurt_house.set_meta("kind", "tall_house")
+		hurt_house.global_position = village.center + Vector3(-28, 0, -20)
+		hurt_house.add_to_group("player_buildings")
+		hurt_house.hp = hurt_house.max_hp * 0.4
+		var hurt_from := hurt_house.hp
+		var menders := 0
+		for k in 30:
+			await _wait(2.0)
+			if hurt_house.hp > hurt_from + 1.0:
+				break
+		for v in village.people():
+			if v.job == "build" and v.job_target == hurt_house:
+				menders += 1
+		_check(hurt_house.hp > hurt_from + 1.0, "by day builders and workers repair a damaged building (%.0f -> %.0f of %.0f, %d mending)" % [hurt_from, hurt_house.hp, hurt_house.max_hp, menders])
+		hurt_house.queue_free()
+		play.day_cycle.time = time_was
 
 		# Chain lightning jumps from one to the next; a wet one may give it a jump more.
 		var storm_at := village.center + Vector3(60, 0, 60)
@@ -1267,14 +1330,23 @@ func _run() -> void:
 		for node in get_tree().get_nodes_in_group("saplings"):
 			node.queue_free()
 
-		# A battle is only enemies inside the village's influence.
-		var marcher := WorldPopulator.spawn_villager(game.world_root, game.terrain, village.center + Vector3(village.influence() + 25.0, 0, 0), 1.0, true)
+		# A battle is only enemies within combat_range of one of the village's
+		# buildings (0.73; it was: inside the influence).
+		var marcher := WorldPopulator.spawn_villager(game.world_root, game.terrain, village.center + Vector3(village.influence() + Balance.num("combat_range") + 40.0, 0, 0), 1.0, true)
 		await _wait(0.1)
 		marcher.raiding = true
-		var calm := not beast.mind._battle_raging() or get_tree().get_nodes_in_group("goblins").any(
-			func(g: Node) -> bool: return g != marcher and village.in_territory((g as Node3D).global_position))
+		village._attack_checked_at = -INF
+		var others_near := false
+		for node in get_tree().get_nodes_in_group("goblins"):
+			if node == marcher:
+				continue
+			for b in get_tree().get_nodes_in_group("player_buildings"):
+				if Vector2((node as Node3D).global_position.x - (b as Node3D).global_position.x, (node as Node3D).global_position.z - (b as Node3D).global_position.z).length() < Balance.num("combat_range"):
+					others_near = true
+		var calm := not beast.mind._battle_raging() or others_near
 		marcher.global_position = village.center + Vector3(5, 0, 5)
-		_check(calm and beast.mind._battle_raging(), "goblins marching outside the influence are no battle; inside it they are")
+		village._attack_checked_at = -INF
+		_check(calm and beast.mind._battle_raging(), "gooblins far from the village's buildings are no battle; within combat_range of one they are")
 		marcher.queue_free()
 		# Only Builders and unassigned Workers build.
 		village._assign_jobs()
@@ -1852,7 +1924,10 @@ func _run() -> void:
 		mind._judged_at.clear()
 		_check(mind.behavior.has("food_none") and mind.behavior.has("food_plenty") and mind.behavior.has("lumber_battle") and mind.behavior.has("flee_health_under_25"),
 			"fetching and running away depend on what was going on")
-		# Rain when the village burns.
+		# Rain when the village burns. (The creature's rain range set aside
+		# for these: it may be far off.)
+		var rain_range_was: float = game.settings.creature_range_rain
+		game.settings.creature_range_rain = 1.0e5
 		game.fire.start_fire(village.center + Vector3(5, 0, -5))
 		var rain_at: Variant = null
 		for option: Dictionary in mind._spell_options("rain"):
@@ -1885,6 +1960,7 @@ func _run() -> void:
 		beast.flying = false
 		_check(cast_flying and mind.last_action == "rain" and mind.last_facts.get("target", "") == "crops" and is_equal_approx(beast.magicko, beast.max_magicko - Balance.num("creature_cost_rain")),
 			"it casts rain on the crops, even while flying, and that costs it magicko (%d left)" % roundi(beast.magicko))
+		game.settings.creature_range_rain = rain_range_was
 		mind.behavior["rain_fire"] = Balance.num("affinity_start")
 		mind.behavior["rain_crops"] = Balance.num("affinity_start")
 		Balance.values["spell_hold_weight"] = Balance.DEFAULTS["spell_hold_weight"]
@@ -2249,9 +2325,18 @@ func _run() -> void:
 		var banshees := get_tree().get_nodes_in_group("banshees")
 		var storm_girl: Villager = banshees[0] if not banshees.is_empty() else null
 		_check(storm_girl != null and storm_girl.banshee and not storm_girl._wings.is_empty() and is_equal_approx(storm_girl.max_hp, Balance.num("banshee_health")),
-			"a Storm Spire trains a Storm Banshee, with wings (wanted %d, most %d, free %d, training %d, banshees %d)" % [village.wanted.banshee,
-			village.max_count("banshee"), village.free_workers(), village.training_progress("banshee").size(), banshees.size()])
+			"a Storm Spire trains a Storm Banshee, with wings (wanted %d, most %d, free %d, training %d, banshees %d, spire %s)" % [village.wanted.banshee,
+			village.max_count("banshee"), village.free_workers(), village.training_progress("banshee").size(), banshees.size(),
+			("burnt" if spire.burning else ("down" if spire.destroyed else "standing")) if is_instance_valid(spire) else "gone"])
 		if storm_girl != null:
+			var girl_hp := storm_girl.hp
+			storm_girl.take_hit(10.0, null, true)
+			var shot_harm := girl_hp - storm_girl.hp
+			storm_girl.take_hit(10.0, null)
+			var blow_harm := girl_hp - shot_harm - storm_girl.hp
+			_check(is_equal_approx(shot_harm, 10.0 * Balance.num("banshee_ranged_share")) and is_equal_approx(blow_harm, 10.0),
+				"a Storm Banshee takes banshee_ranged_share of a shot's harm (%.1f of 10), and all of a blow's" % shot_harm)
+			storm_girl.hp = storm_girl.max_hp
 			# (Blown out of the village, where no wall stops it.)
 			var out := storm_girl.global_position - village.center
 			out.y = 0.0
@@ -2273,7 +2358,8 @@ func _run() -> void:
 		Balance.values["banshee_training_seconds"] = banshee_time
 		await _wait(1.0)
 		_check(village.count("banshee") == 0, "a Storm Banshee goes back to work when no longer wanted")
-		spire.queue_free()
+		if is_instance_valid(spire):
+			spire.queue_free()
 		# Flag Bearer: the fighters march on the nearest goblin cave.
 		village.buffs_known["flag"] = true
 		village.resources.animus = 20.0
@@ -2977,6 +3063,17 @@ func _run() -> void:
 			_check(balrog.hp < balrog.max_hp and raven.hp < raven.max_hp, "the creature and the balrog fight each other (%d and %d health lost)" % [roundi(raven.max_hp - raven.hp), roundi(balrog.max_hp - balrog.hp)])
 			balrog.take_hit(1.0e6, null)
 			_check(balrog.knocked_out and get_tree().get_nodes_in_group("balrogs").is_empty() and play.village.amount("bones") > bones_then, "a balrog at no health is dead, and leaves bones")
+		# The dev menu's Creature model: the creature wears another model, all else kept.
+		var models := Creature.models_for("raven")
+		var model_age_kept := play.creature.age
+		var model_talents_kept := play.creature.talents.size()
+		play.swap_creature_model("cel")
+		var swapped := play.creature
+		_check(models.size() >= 3 and swapped is RavenGiant and (swapped as RavenGiant).cel_shade and is_equal_approx(swapped.age, model_age_kept)
+			and swapped.talents.size() == model_talents_kept and Game.creature == swapped and play.hud._model_ids.has("cel"),
+			"the dev menu switches the raven's model during play (%d models), keeping its growth and training" % models.size())
+		play.swap_creature_model("")
+		_check(play.creature is RavenGiant and not (play.creature as RavenGiant).cel_shade and Game.creature_model == "", "and back again")
 		Balance.values["balrogs"] = 0.0
 		game.creature_kind = "tortoise"
 
@@ -3014,6 +3111,37 @@ func _run() -> void:
 		_check(BuildOrder.kind_of("Tall house (Town guard)") == "tall_house" and BuildOrder.kind_of("Wheat field") == "field"
 			and BuildOrder.files().has("res://NeutralVillages/Neutral_Build_Order_1.txt") and nv.order.path.begins_with("res://NeutralVillages/Neutral_Build_Order_")
 			and not nv.order.steps.is_empty() and not nv.order.limits.is_empty(), "its build order comes from a Neutral_Build_Order file (%s, %d steps)" % [nv.order.path.get_file(), nv.order.steps.size()])
+		# The pointer on a neutral village's building: its buildings and people
+		# outlined blue, every other neutral village's yellow.
+		var nv_building: Destructible = null
+		for node in get_tree().get_nodes_in_group(nv.buildings_group):
+			if node is Destructible:
+				nv_building = node
+				break
+		if nv_building != null:
+			play._cursor_hit = nv_building.global_position
+			play._highlight_timer = 0.0
+			play._update_neutral_highlight(1.0)
+			var own_blue := false
+			for g in nv_building.find_children("*", "MeshInstance3D", true, false):
+				own_blue = own_blue or (g as MeshInstance3D).material_overlay == PlayMode._outline_blue
+			var others_yellow := play.neutrals.size() < 2
+			if play.neutrals.size() >= 2:
+				for v in play.neutrals[1].people():
+					for g in v.find_children("*", "MeshInstance3D", true, false):
+						others_yellow = others_yellow or (g as MeshInstance3D).material_overlay == PlayMode._outline_yellow
+			var lit_people := 0
+			for v in nv.people():
+				if not v.find_children("*", "MeshInstance3D", true, false).is_empty() and (v.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).material_overlay == PlayMode._outline_blue:
+					lit_people += 1
+			play._cursor_hit = nv.center + Vector3(500, 0, 500)
+			play._highlight_timer = 0.0
+			play._update_neutral_highlight(1.0)
+			var cleared := true
+			for g in nv_building.find_children("*", "MeshInstance3D", true, false):
+				cleared = cleared and (g as MeshInstance3D).material_overlay == null
+			_check(own_blue and lit_people > 0 and others_yellow and cleared,
+				"the pointer on a neutral village's building outlines its buildings and people blue (%d people), other neutral villages yellow, and off it they go" % lit_people)
 		await _wait(20.0)
 		var first_step: String = nv.order.steps[0]
 		_check(nv.built(first_step) > 0, "it builds the first thing in its order (%s)" % first_step)

@@ -132,7 +132,7 @@ func ignite_near(pos: Vector3, radius: float, chance: float, exclude: Node = nul
 		if d == null or d == exclude or d.burning:
 			continue
 		var flat := Vector2(d.global_position.x - pos.x, d.global_position.z - pos.z).length()
-		if flat < radius + d.footprint and randf() < d.flammability * chance:
+		if flat < radius + d.footprint and randf() < d.flammability * chance * d.fire_share():
 			d.ignite()
 	for node in get_tree().get_nodes_in_group("villagers"):
 		var v := node as Villager

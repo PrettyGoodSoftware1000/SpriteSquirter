@@ -200,6 +200,7 @@ starts; they carry over into it.
    trains. (Archers, Fey Archers and Storm Banshees are trained from
    workers, so nobody's place is given up for them.)
    Each **Storm Spire** (the Crystal tower) allows 2 **Storm Banshees**
+   (80 health; arrows do them half the harm, `banshee_ranged_share`)
    (40 seconds each): winged villagers (dressed in purple for now) who
    blow a gust of wind every 6 seconds down a row 10 m wide in front of
    them (pale streaks of wind race down it), which pushes every attacking
@@ -640,6 +641,7 @@ before a game starts.
 | Gooblin build speed | How many times as fast the gooblins start and finish buildings (5 by default; every neutral village at the start adds `neutral_goblin_build_speed`) |
 | Gooblin Junk rate | Gooblin Junk the gooblins get a minute on the first day (50) |
 | Gooblin Junk growth | How much more junk a minute they get for every day after (10) |
+| Creature fireball / lightning / roots / rain / blood range | How far off the creature casts each of its spells (70, 70, 70, 60 and 45 m; they start at balancing.txt's `creature_range_...`) |
 | Construction rate | How many times as fast your buildings go up |
 | Training time | Multiplies every training time |
 | Starting influence | How far the village's influence reaches before its villagers add to it (`influence_...` in `balancing.txt` say how much each adds) |
@@ -728,6 +730,19 @@ few tones, lit in flat bands with halftone dots and inked round, like the
 buildings and trees), to compare; it only walks.
 WASD pans, Q / E turn, the wheel zooms; Esc goes back to the menu.
 
+## Scaling difficulty
+
+**Scaling difficulty** (on the launch screen) makes the gooblins stronger
+the harder you are beating them: their spawning, their Gooblin Junk and
+their building speed go up by the points of every check in effect, at
+most +300%. The checks (each with its threshold and points, in percent,
+on the dev menu's **Scaling** sliders, which also show the scaling now
+and which checks are in effect): 10 fighters or more (+50%), 20 or more
+(+100% more), from day 5 fewer than 2 of your people lost a day (+75%),
+60 gooblins killed a night or more (+50%), 150 or more (+100% more), and
+from day 4 fewer than 3 gooblin buildings standing (+75%). The rest of the
+game shows only the usual numbers.
+
 ## Sound effects
 
 Everything that makes a sound in the game asks for it by name; nothing is
@@ -745,7 +760,20 @@ bigger the creature is.
 ## Balancing
 
 Everything walks, runs and flies `move_speed` (125%) as fast as its own
-speed says.
+speed says. Buildings catch fire half as readily as they used to
+(`building_fire_share`). By day, builders (then unassigned workers) mend
+damaged buildings, two to a building, 4 health a second each
+(`repair_...`). The village is "in a fight" (for the creature's battle
+actions and the Fey Archers landing) while any enemy is within 50 m of one
+of its buildings (`combat_range`).
+
+The dev menu scrolls when it is taller than the window. Its **Creature
+model** list switches the creature's model during play (the raven: its
+own, RavenCellShade, which only walks, and the old one-model raven; any
+`<kind>_alt` model in `assets/creature`), keeping its growth, health,
+talents and training. Pointing at a neutral village's building or one of
+its people outlines all of that village's buildings and people in blue,
+and every other neutral village's in yellow.
 
 Numbers can be written as percentages too (`150%` is 1.5): the weights and
 personality traits are.

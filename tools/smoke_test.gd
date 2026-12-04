@@ -940,17 +940,18 @@ func _run() -> void:
 			var tinfo := BuildingCatalog.find(t.kind)
 			var tb := BuildingFactory.create(t.kind, RandomNumberGenerator.new())
 			var tmesh := tb.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
-			var cel: bool = (t.kind as String).ends_with("_cel")
 			var shaded := tmesh.get_surface_override_material(0) as ShaderMaterial
 			var looks_right := tmesh.get_surface_override_material(0) == null and tmesh.material_override == null
-			if cel:
+			if (t.kind as String).ends_with("_cel") or (t.kind as String).ends_with("_light"):
 				looks_right = shaded != null and shaded.shader == Art.shader("giant") and shaded.next_pass != null
+			elif (t.kind as String).ends_with("_vibrant"):
+				looks_right = shaded != null and shaded.shader == Art.shader("vibrant") and shaded.get_shader_parameter("albedo_tex") != null
 			testing_ok = (testing_ok and tinfo.cost.is_empty() and tinfo.role == "" and not BuildingCatalog.BUILDINGS.has(tinfo)
 				and play.hud._build_buttons.has(t.kind) and tb.height > 8.0 and looks_right)
 			testing_heights.append(roundi(tb.height))
 			tb.free()
 		_check(testing_ok and BuildingCatalog.find("test_windmill_raw").title == "Raw windmill" and BuildingCatalog.find("test_treehouse_cel").title == "ClaudeCellShaded treehouse",
-			"the build menu's Model testing has the raw windmill and treehouse (no edits) and their ClaudeCellShaded versions, free (%s m)" % str(testing_heights))
+			"the build menu's Model testing has the raw windmill and treehouse (no edits) and their Vibrant, ClaudeCellShaded and ClaudeCellShadedLight versions, free (%s m)" % str(testing_heights))
 		Game.dev_menu = true
 		play.hud.set_dev_visible(true)
 		_check((play.hud._build_buttons[store_kind] as Button).tooltip_text.contains(BuildingCatalog.find(store_kind).name), "with the dev menu open, the build menu tells the model's name")

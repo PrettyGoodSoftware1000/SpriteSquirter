@@ -126,7 +126,8 @@ static func create(kind: String, rng: RandomNumberGenerator) -> Destructible:
 			top = _build_store_house(b, rng)
 		"store_house_alt":
 			top = _build_store_house(b, rng, STORE_HOUSE_ALT_MODEL)
-		"test_windmill_raw", "test_treehouse_raw", "test_windmill_cel", "test_treehouse_cel":
+		"test_windmill_raw", "test_windmill_vibrant", "test_windmill_cel", "test_windmill_light", \
+				"test_treehouse_raw", "test_treehouse_vibrant", "test_treehouse_cel", "test_treehouse_light":
 			var spec: Array = TEST_MODELS[kind]
 			top = _build_test_model(b, spec[0], spec[1], spec[2])
 		"windmill":
@@ -665,14 +666,21 @@ static func _build_store(b: Destructible, rng: RandomNumberGenerator) -> float:
 const STORE_HOUSE_MODEL := "res://assets/buildings/StoreHouse.glb"
 const STORE_HOUSE_ALT_MODEL := "res://assets/buildings/StoreHouseAlt.glb"
 ## Model testing (0.74, the build menu's Model testing): the owner's Meshy
-## models, each "raw" (as it came, its own material) and "ClaudeCellShaded"
-## (the same model in the game's cel shading: _cel_shaded()). kind ->
-## [model, how tall it stands, cel shaded].
+## models, each "raw" (as it came, its own material), "vibrant" (its own
+## light, livelier colour: vibrant.gdshader), "cel" (ClaudeCellShaded: the
+## game's cel shading, CEL_LOOK) and "light" (ClaudeCellShadedLight: the
+## same, gentler, LIGHT_LOOK). kind -> [model, how tall it stands, style].
+const WINDMILL_TEST := "res://assets/buildings/RawWindmill.glb"
+const TREEHOUSE_TEST := "res://assets/buildings/RawTreehouse.glb"
 const TEST_MODELS := {
-	"test_windmill_raw": ["res://assets/buildings/RawWindmill.glb", 12.0, false],
-	"test_treehouse_raw": ["res://assets/buildings/RawTreehouse.glb", 15.0, false],
-	"test_windmill_cel": ["res://assets/buildings/RawWindmill.glb", 12.0, true],
-	"test_treehouse_cel": ["res://assets/buildings/RawTreehouse.glb", 15.0, true],
+	"test_windmill_raw": [WINDMILL_TEST, 12.0, "raw"],
+	"test_windmill_vibrant": [WINDMILL_TEST, 12.0, "vibrant"],
+	"test_windmill_cel": [WINDMILL_TEST, 12.0, "cel"],
+	"test_windmill_light": [WINDMILL_TEST, 12.0, "light"],
+	"test_treehouse_raw": [TREEHOUSE_TEST, 15.0, "raw"],
+	"test_treehouse_vibrant": [TREEHOUSE_TEST, 15.0, "vibrant"],
+	"test_treehouse_cel": [TREEHOUSE_TEST, 15.0, "cel"],
+	"test_treehouse_light": [TREEHOUSE_TEST, 15.0, "light"],
 }
 const STORE_HOUSE_HEIGHT := 14.0
 
@@ -684,11 +692,20 @@ const STORE_HOUSE_HEIGHT := 14.0
 const CEL_LOOK := {"brighten": 1.0, "saturate": 0.92, "posterize": 4.0, "ink_edges": 0.75, "ink_width": 1.0,
 	"ink_from": 0.14, "detail": 1.0, "detail_ink": 0.0, "glow": 0.0}
 const CEL_OUTLINE := 0.45
+## ClaudeCellShadedLight: gentler still. Fainter, fewer ink lines and a
+## hairline outline, more tones, less of the paint texture, and the shade
+## nearly plain (few halftone dots).
+const LIGHT_LOOK := {"brighten": 1.0, "saturate": 1.2, "posterize": 6.0, "ink_edges": 0.35, "ink_width": 1.0,
+	"ink_from": 0.22, "detail": 0.5, "detail_ink": 0.0, "glow": 0.0, "halftone": 0.15}
+const LIGHT_OUTLINE := 0.22
+## Vibrant (vibrant.gdshader): richer colour and more contrast, less metal
+## and shine.
+const VIBRANT_LOOK := {"saturate": 1.4, "contrast": 1.15, "brighten": 1.05, "metal": 0.25, "shine": 0.25, "min_roughness": 0.55}
 
 
 ## A model testing building: model `path`, `tall` metres tall, standing on
-## the ground; as it came (its own material, no edits), or `cel` shaded.
-static func _build_test_model(b: Destructible, path: String, tall: float, cel: bool) -> float:
+## the ground, in `style` (see TEST_MODELS; "raw": its own material, no edits).
+static func _build_test_model(b: Destructible, path: String, tall: float, style: String) -> float:
 	var scene := (load(path) as PackedScene).instantiate() as Node3D
 	var source := scene.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
 	var box := source.mesh.get_aabb()
@@ -697,9 +714,15 @@ static func _build_test_model(b: Destructible, path: String, tall: float, cel: b
 	mi.mesh = source.mesh
 	mi.scale = Vector3.ONE * scale
 	mi.position.y = -box.position.y * scale - 0.2
-	if cel:
-		for s in source.mesh.get_surface_count():
-			mi.set_surface_override_material(s, _cel_shaded(source.get_active_material(s), scale))
+	for s in source.mesh.get_surface_count():
+		var own := source.get_active_material(s)
+		match style:
+			"cel":
+				mi.set_surface_override_material(s, _cel_shaded(own, scale, CEL_LOOK, CEL_OUTLINE))
+			"light":
+				mi.set_surface_override_material(s, _cel_shaded(own, scale, LIGHT_LOOK, LIGHT_OUTLINE))
+			"vibrant":
+				mi.set_surface_override_material(s, _vibrant(own))
 	mi.set_meta("debris", true)
 	b.add_child(mi)
 	scene.free()
@@ -713,17 +736,36 @@ static func _build_test_model(b: Destructible, path: String, tall: float, cel: b
 ## of it outlined in ink, like the rest of the game's buildings.
 ## (`scale`: metres a model unit, so the game's paint is the size it is on
 ## the other buildings.)
-static func _cel_shaded(own: Material, scale: float) -> Material:
+static func _cel_shaded(own: Material, scale: float, look: Dictionary, outline: float) -> Material:
 	var m := ShaderMaterial.new()
 	m.shader = Art.shader("giant")
 	var base := own as BaseMaterial3D
 	if base != null and base.albedo_texture != null:
 		m.set_shader_parameter("albedo_tex", base.albedo_texture)
-	for key: String in CEL_LOOK:
-		m.set_shader_parameter(key, CEL_LOOK[key])
+	for key: String in look:
+		m.set_shader_parameter(key, look[key])
 	m.set_shader_parameter("detail_tex", Art.tex("plaster_detail"))
 	m.set_shader_parameter("detail_scale", Art.SURFACE_SCALE.plaster * scale)
-	m.next_pass = Art.outline(CEL_OUTLINE)
+	m.next_pass = Art.outline(outline)
+	return m
+
+
+## A painted model's own textures in vibrant.gdshader (Vibrant): its own
+## light, its colours livelier.
+static func _vibrant(own: Material) -> Material:
+	var m := ShaderMaterial.new()
+	m.shader = Art.shader("vibrant")
+	var base := own as BaseMaterial3D
+	if base != null:
+		m.set_shader_parameter("albedo_tex", base.albedo_texture)
+		if base.normal_enabled and base.normal_texture != null:
+			m.set_shader_parameter("normal_tex", base.normal_texture)
+			m.set_shader_parameter("has_normal", true)
+		if base.roughness_texture != null:
+			m.set_shader_parameter("orm_tex", base.roughness_texture)
+			m.set_shader_parameter("has_orm", true)
+	for key: String in VIBRANT_LOOK:
+		m.set_shader_parameter(key, VIBRANT_LOOK[key])
 	return m
 
 

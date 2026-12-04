@@ -34,6 +34,9 @@ uniform sampler2D detail_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float detail = 0.0;
 uniform float detail_scale = 1.0;
 uniform float detail_ink = 0.0;
+// How strongly the shade breaks into halftone dots (1: as everything else;
+// 0: a plain band of shade).
+uniform float halftone = 1.0;
 
 varying vec3 o_pos;
 varying vec3 o_nrm;
@@ -89,4 +92,5 @@ void fragment() {
 	SPECULAR = 0.0;
 }
 
+#define TOON_HALFTONE
 #include "res://shaders/toon.gdshaderinc"

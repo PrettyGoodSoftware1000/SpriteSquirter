@@ -94,9 +94,13 @@ static var _descriptions := {}
 ## no use; not in Names.txt (they are not the game's buildings yet).
 const TEST_MODELS := [
 	{"kind": "test_windmill_raw", "title": "Raw windmill", "desc": "As Meshy made it (no edits)"},
-	{"kind": "test_treehouse_raw", "title": "Raw treehouse", "desc": "As Meshy made it (no edits)"},
+	{"kind": "test_windmill_vibrant", "title": "Vibrant windmill", "desc": "Raw, with livelier colours"},
 	{"kind": "test_windmill_cel", "title": "ClaudeCellShaded windmill", "desc": "In the game's cel shading"},
+	{"kind": "test_windmill_light", "title": "ClaudeCellShadedLight windmill", "desc": "Gentler cel shading"},
+	{"kind": "test_treehouse_raw", "title": "Raw treehouse", "desc": "As Meshy made it (no edits)"},
+	{"kind": "test_treehouse_vibrant", "title": "Vibrant treehouse", "desc": "Raw, with livelier colours"},
 	{"kind": "test_treehouse_cel", "title": "ClaudeCellShaded treehouse", "desc": "In the game's cel shading"},
+	{"kind": "test_treehouse_light", "title": "ClaudeCellShadedLight treehouse", "desc": "Gentler cel shading"},
 ]
 const GOBLIN_NAMES := {
 	"goblin_hut": "Goblin hut", "goblin_tent": "Goblin tent", "goblin_war_hut": "Goblin war hut",

@@ -122,7 +122,15 @@ starts; they carry over into it.
    buildings' brushy paint texture over it, flat bands of light with
    halftone dots in the shade, and a thin ink outline
    (`BuildingFactory.CEL_LOOK`). These detailed models are meant to move
-   the game's look on, not to match the old art. They are not in
+   the game's look on, not to match the old art. The
+   **ClaudeCellShadedLight** windmill and treehouse are gentler still:
+   fainter, fewer ink lines, a hairline outline, more tones, livelier
+   colour, and shade that is nearly plain, with few halftone dots
+   (`LIGHT_LOOK`). The **Vibrant** windmill and treehouse are the raw
+   models in their own (not cel) light, with richer colour and more
+   contrast, and less of the metal and shine that grey them with
+   reflected sky in the game's light (`VIBRANT_LOOK`,
+   `shaders/vibrant.gdshader`). They are not in
    `Names.txt`, since they are not buildings of the game yet.
    **Treehouses and rope bridges.** There are four treehouses (Treehouse,
    Lookout treehouse, Twin treehouse, Great treehouse): houses on a deck

@@ -118,9 +118,11 @@ starts; they carry over into it.
    `assets/buildings/RawWindmill.glb` and `RawTreehouse.glb`, in their own
    materials) and the **ClaudeCellShaded windmill** and **treehouse**, the
    same models in the game's cel shading: their painting flattened into
-   four tones, its painted edges inked, the buildings' brushy paint texture
-   over it, flat bands of light with halftone dots in the shade, and a
-   thick ink outline (`BuildingFactory.CEL_LOOK`). They are not in
+   four tones, thin ink lines on its sharpest painted edges, the
+   buildings' brushy paint texture over it, flat bands of light with
+   halftone dots in the shade, and a thin ink outline
+   (`BuildingFactory.CEL_LOOK`). These detailed models are meant to move
+   the game's look on, not to match the old art. They are not in
    `Names.txt`, since they are not buildings of the game yet.
    **Treehouses and rope bridges.** There are four treehouses (Treehouse,
    Lookout treehouse, Twin treehouse, Great treehouse): houses on a deck

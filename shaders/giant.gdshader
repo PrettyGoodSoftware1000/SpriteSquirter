@@ -21,9 +21,11 @@ uniform float saturate = 1.0;
 uniform float posterize = 0.0;
 // Inks the painting's own edges (0: none): where its brightness changes
 // sharply (a plank's edge, a window frame, a leaf against the sky), a dark
-// line, like the ink on the game's other buildings. `ink_width` in texels.
+// line, like the ink on the game's other buildings. `ink_width` in texels;
+// `ink_from`: how sharp a change must be to be inked (higher: fewer lines).
 uniform float ink_edges = 0.0;
 uniform float ink_width = 2.0;
+uniform float ink_from = 0.08;
 // The game's own paint over the painting (0: none): the buildings' detail
 // texture (Art.surface) laid on from three sides in the model's own space,
 // `detail_scale` repeats a model unit, giving its two flat tones and, by
@@ -69,7 +71,7 @@ void fragment() {
 		float u = dot(texture(albedo_tex, UV + vec2(0.0, -px.y)).rgb, lum);
 		float d = dot(texture(albedo_tex, UV + vec2(0.0, px.y)).rgb, lum);
 		float edge = length(vec2(r - l, d - u));
-		c = mix(c, vec3(0.045, 0.035, 0.055), smoothstep(0.08, 0.2, edge) * ink_edges);
+		c = mix(c, vec3(0.045, 0.035, 0.055), smoothstep(ink_from, ink_from + 0.12, edge) * ink_edges);
 	}
 	if (detail > 0.0) {
 		vec3 n = normalize(o_nrm);

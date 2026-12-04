@@ -678,11 +678,12 @@ const STORE_HOUSE_HEIGHT := 14.0
 
 
 ## The ClaudeCellShaded look (giant.gdshader): the painting a little duller
-## and flattened into 4 steps, its painted edges inked, the buildings' paint
-## texture over it and a thick ink outline round it.
-const CEL_LOOK := {"brighten": 1.0, "saturate": 0.92, "posterize": 4.0, "ink_edges": 1.0, "ink_width": 2.5,
-	"detail": 1.0, "detail_ink": 0.35, "glow": 0.0}
-const CEL_OUTLINE := 1.4
+## and flattened into 4 steps, thin ink lines on its sharpest painted edges,
+## the buildings' paint texture over it (its tones, not its ink) and a thin
+## ink outline round it. (0.75: thin lines, for such detailed models.)
+const CEL_LOOK := {"brighten": 1.0, "saturate": 0.92, "posterize": 4.0, "ink_edges": 0.75, "ink_width": 1.0,
+	"ink_from": 0.14, "detail": 1.0, "detail_ink": 0.0, "glow": 0.0}
+const CEL_OUTLINE := 0.45
 
 
 ## A model testing building: model `path`, `tall` metres tall, standing on

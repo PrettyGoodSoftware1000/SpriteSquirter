@@ -565,9 +565,14 @@ func _manage_builders() -> void:
 			var g := g_node as Villager
 			if g.job == "build" and g.job_target == site:
 				crew.append(g)
+		# (Gooblins within 70 m of the site, or of the way out to it from
+		# their cave: since 0.73 a site may be far out.)
+		var reach := 70.0
+		if is_instance_valid(cave):
+			reach += cave.global_position.distance_to(site.global_position)
 		while crew.size() < BUILDERS:
 			var best: Villager = null
-			var best_d := 70.0
+			var best_d := reach
 			for g_node in goblins:
 				var g := g_node as Villager
 				if g.job != "" or g.raiding or g.ogre or not g.is_alive() or g.state == Villager.State.HELD:

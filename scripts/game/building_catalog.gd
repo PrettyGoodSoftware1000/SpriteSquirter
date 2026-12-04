@@ -90,6 +90,14 @@ const SPECIAL := [
 ## effect (lower case) -> text.
 static var _descriptions := {}
 ## What the goblins put up (see GoblinRaids).
+## The build menu's Model testing (0.74): models to try out, free and of
+## no use; not in Names.txt (they are not the game's buildings yet).
+const TEST_MODELS := [
+	{"kind": "test_windmill_raw", "title": "Raw windmill", "desc": "As Meshy made it (no edits)"},
+	{"kind": "test_treehouse_raw", "title": "Raw treehouse", "desc": "As Meshy made it (no edits)"},
+	{"kind": "test_windmill_cel", "title": "ClaudeCellShaded windmill", "desc": "In the game's cel shading"},
+	{"kind": "test_treehouse_cel", "title": "ClaudeCellShaded treehouse", "desc": "In the game's cel shading"},
+]
 const GOBLIN_NAMES := {
 	"goblin_hut": "Goblin hut", "goblin_tent": "Goblin tent", "goblin_war_hut": "Goblin war hut",
 	"goblin_forge": "Goblin forge", "goblin_potion_hut": "Goblin potion hut", "goblin_watchtower": "Goblin watchtower",
@@ -136,6 +144,9 @@ static func apply_balance() -> void:
 		_all[kind] = entry
 	for entry: Dictionary in SPECIAL:
 		_all[entry.kind] = entry
+	for t: Dictionary in TEST_MODELS:
+		_all[t.kind] = {"kind": t.kind, "name": t.title, "asset": t.title, "title": t.title, "gameplay": "", "role": "",
+			"housing": 0, "desc": t.desc, "cost": {}}
 	for kind: String in GOBLIN_NAMES:
 		# (The gooblins' buildings keep their asset names; players see "Gooblin".)
 		_all[kind] = {"kind": kind, "name": GOBLIN_NAMES[kind], "asset": GOBLIN_NAMES[kind], "title": (GOBLIN_NAMES[kind] as String).replace("Goblin", "Gooblin"),

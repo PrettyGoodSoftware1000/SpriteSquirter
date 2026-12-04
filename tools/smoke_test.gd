@@ -927,12 +927,30 @@ func _run() -> void:
 			"in-game names come from Names.txt (%s)" % BuildingCatalog.title("treehouse"))
 		play.hud.show_build_menu(true)
 		await _wait(0.3)
-		_check(play.hud._build_previews.size() == BuildingCatalog.BUILDINGS.size() - 2, "the build menu shows a picture of each building (%d)" % play.hud._build_previews.size())
+		_check(play.hud._build_previews.size() == BuildingCatalog.BUILDINGS.size() - 2 + BuildingCatalog.TEST_MODELS.size(), "the build menu shows a picture of each building (%d)" % play.hud._build_previews.size())
 		var showpiece := BuildingCatalog.find("store_house_alt")
 		var alt_house := BuildingFactory.create("store_house_alt", RandomNumberGenerator.new())
 		_check(BuildingCatalog.BUILDINGS.has(showpiece) and showpiece.cost.is_empty() and showpiece.role == "" and showpiece.housing == 0
 			and alt_house.height > 8.0, "StoreHouseAlt is in the build menu, free, and does nothing (%.0f m tall)" % alt_house.height)
 		alt_house.free()
+		# Model testing: the raw models as they came, and ClaudeCellShaded.
+		var testing_ok := play.hud._model_test_grid != null and play.hud._model_test_grid.get_child_count() == BuildingCatalog.TEST_MODELS.size()
+		var testing_heights := []
+		for t: Dictionary in BuildingCatalog.TEST_MODELS:
+			var tinfo := BuildingCatalog.find(t.kind)
+			var tb := BuildingFactory.create(t.kind, RandomNumberGenerator.new())
+			var tmesh := tb.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
+			var cel: bool = (t.kind as String).ends_with("_cel")
+			var shaded := tmesh.get_surface_override_material(0) as ShaderMaterial
+			var looks_right := tmesh.get_surface_override_material(0) == null and tmesh.material_override == null
+			if cel:
+				looks_right = shaded != null and shaded.shader == Art.shader("giant") and shaded.next_pass != null
+			testing_ok = (testing_ok and tinfo.cost.is_empty() and tinfo.role == "" and not BuildingCatalog.BUILDINGS.has(tinfo)
+				and play.hud._build_buttons.has(t.kind) and tb.height > 8.0 and looks_right)
+			testing_heights.append(roundi(tb.height))
+			tb.free()
+		_check(testing_ok and BuildingCatalog.find("test_windmill_raw").title == "Raw windmill" and BuildingCatalog.find("test_treehouse_cel").title == "ClaudeCellShaded treehouse",
+			"the build menu's Model testing has the raw windmill and treehouse (no edits) and their ClaudeCellShaded versions, free (%s m)" % str(testing_heights))
 		Game.dev_menu = true
 		play.hud.set_dev_visible(true)
 		_check((play.hud._build_buttons[store_kind] as Button).tooltip_text.contains(BuildingCatalog.find(store_kind).name), "with the dev menu open, the build menu tells the model's name")

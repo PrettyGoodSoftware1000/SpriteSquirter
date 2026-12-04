@@ -126,6 +126,9 @@ static func create(kind: String, rng: RandomNumberGenerator) -> Destructible:
 			top = _build_store_house(b, rng)
 		"store_house_alt":
 			top = _build_store_house(b, rng, STORE_HOUSE_ALT_MODEL)
+		"test_windmill_raw", "test_treehouse_raw", "test_windmill_cel", "test_treehouse_cel":
+			var spec: Array = TEST_MODELS[kind]
+			top = _build_test_model(b, spec[0], spec[1], spec[2])
 		"windmill":
 			top = _build_windmill(b, rng)
 		"blacksmith":
@@ -661,7 +664,66 @@ static func _build_store(b: Destructible, rng: RandomNumberGenerator) -> float:
 ## StoreHouseAlt, its cleaned-up copy (tools/storehouse_alt.py), the same way.
 const STORE_HOUSE_MODEL := "res://assets/buildings/StoreHouse.glb"
 const STORE_HOUSE_ALT_MODEL := "res://assets/buildings/StoreHouseAlt.glb"
+## Model testing (0.74, the build menu's Model testing): the owner's Meshy
+## models, each "raw" (as it came, its own material) and "ClaudeCellShaded"
+## (the same model in the game's cel shading: _cel_shaded()). kind ->
+## [model, how tall it stands, cel shaded].
+const TEST_MODELS := {
+	"test_windmill_raw": ["res://assets/buildings/RawWindmill.glb", 12.0, false],
+	"test_treehouse_raw": ["res://assets/buildings/RawTreehouse.glb", 15.0, false],
+	"test_windmill_cel": ["res://assets/buildings/RawWindmill.glb", 12.0, true],
+	"test_treehouse_cel": ["res://assets/buildings/RawTreehouse.glb", 15.0, true],
+}
 const STORE_HOUSE_HEIGHT := 14.0
+
+
+## The ClaudeCellShaded look (giant.gdshader): the painting a little duller
+## and flattened into 4 steps, its painted edges inked, the buildings' paint
+## texture over it and a thick ink outline round it.
+const CEL_LOOK := {"brighten": 1.0, "saturate": 0.92, "posterize": 4.0, "ink_edges": 1.0, "ink_width": 2.5,
+	"detail": 1.0, "detail_ink": 0.35, "glow": 0.0}
+const CEL_OUTLINE := 1.4
+
+
+## A model testing building: model `path`, `tall` metres tall, standing on
+## the ground; as it came (its own material, no edits), or `cel` shaded.
+static func _build_test_model(b: Destructible, path: String, tall: float, cel: bool) -> float:
+	var scene := (load(path) as PackedScene).instantiate() as Node3D
+	var source := scene.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
+	var box := source.mesh.get_aabb()
+	var scale := tall / maxf(box.size.y, 0.001)
+	var mi := MeshInstance3D.new()
+	mi.mesh = source.mesh
+	mi.scale = Vector3.ONE * scale
+	mi.position.y = -box.position.y * scale - 0.2
+	if cel:
+		for s in source.mesh.get_surface_count():
+			mi.set_surface_override_material(s, _cel_shaded(source.get_active_material(s), scale))
+	mi.set_meta("debris", true)
+	b.add_child(mi)
+	scene.free()
+	b.footprint = maxf(box.size.x, box.size.z) * 0.5 * scale
+	return tall
+
+
+## The game's cel shading over a painted model's own colours (ClaudeCellShaded):
+## its texture flattened into a few tones, lit in flat bands of light with
+## halftone dots (toon.gdshaderinc), its painted edges inked and the whole
+## of it outlined in ink, like the rest of the game's buildings.
+## (`scale`: metres a model unit, so the game's paint is the size it is on
+## the other buildings.)
+static func _cel_shaded(own: Material, scale: float) -> Material:
+	var m := ShaderMaterial.new()
+	m.shader = Art.shader("giant")
+	var base := own as BaseMaterial3D
+	if base != null and base.albedo_texture != null:
+		m.set_shader_parameter("albedo_tex", base.albedo_texture)
+	for key: String in CEL_LOOK:
+		m.set_shader_parameter(key, CEL_LOOK[key])
+	m.set_shader_parameter("detail_tex", Art.tex("plaster_detail"))
+	m.set_shader_parameter("detail_scale", Art.SURFACE_SCALE.plaster * scale)
+	m.next_pass = Art.outline(CEL_OUTLINE)
+	return m
 
 
 static func _build_store_house(b: Destructible, rng: RandomNumberGenerator, model := STORE_HOUSE_MODEL) -> float:

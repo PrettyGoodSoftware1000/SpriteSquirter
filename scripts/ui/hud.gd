@@ -202,6 +202,7 @@ var _creature_menu_kind := ""
 var _build_panel: PanelContainer
 var _build_buttons := {}
 var _build_previews: Array[BuildingPreview] = []
+var _model_test_grid: GridContainer
 var _prompt_panel: PanelContainer
 var _prompt: Label
 var _sculpt_buttons: Array[Button] = []
@@ -814,33 +815,55 @@ func _build_build_menu(root: Control) -> void:
 	grid.add_theme_constant_override("h_separation", 8)
 	grid.add_theme_constant_override("v_separation", 8)
 	box.add_child(grid)
+	# Model testing: the models being tried out, in a page of their own.
+	var tests := GridContainer.new()
+	tests.columns = 4
+	tests.add_theme_constant_override("h_separation", 8)
+	tests.add_theme_constant_override("v_separation", 8)
+	tests.visible = false
+	box.add_child(tests)
+	_model_test_grid = tests
+	var testing := _button("Model testing")
+	testing.tooltip_text = "Models being tried out: free to place, and of no use."
+	testing.pressed.connect(func() -> void:
+		tests.visible = not tests.visible
+		grid.visible = not tests.visible
+		testing.text = "Back to the buildings" if tests.visible else "Model testing")
+	box.add_child(testing)
+	for t: Dictionary in BuildingCatalog.TEST_MODELS:
+		tests.add_child(_build_button(BuildingCatalog.find(t.kind), -1))
 	for k in BuildingCatalog.BUILDINGS.size():
 		var info: Dictionary = BuildingCatalog.BUILDINGS[k]
-		var b := _button("")
-		b.custom_minimum_size = Vector2(330, 100)
-		var title: String = "%d  %s" % [k + 1, info.title] if k < 9 else (info.title as String)
-		var lines: Array[Control] = [_text(title, 12), _text(info.desc, 12)]
-		if not (info.cost as Dictionary).is_empty():
-			lines.append(ResourceIcon.cost_row(info.cost, 12))
-		var row := HBoxContainer.new()
-		row.set_anchors_preset(Control.PRESET_FULL_RECT)
-		row.offset_left = 4
-		row.offset_right = -4
-		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		b.add_child(row)
-		# A picture of the model (the field and the bridge have none).
-		if info.role != "field" and info.role != "bridge":
-			var picture := BuildingPreview.make(info.kind, Vector2i(120, 92))
-			picture.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			row.add_child(picture)
-			_build_previews.append(picture)
-		var text := _stacked(lines)
-		text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(text)
-		var kind: String = info.kind
-		b.pressed.connect(func() -> void: build_selected.emit(kind))
-		grid.add_child(b)
-		_build_buttons[kind] = b
+		grid.add_child(_build_button(info, k))
+
+
+## One building's button in the build menu (`k`: its place, for its key; -1 none).
+func _build_button(info: Dictionary, k: int) -> Button:
+	var b := _button("")
+	b.custom_minimum_size = Vector2(330, 100)
+	var title: String = "%d  %s" % [k + 1, info.title] if k >= 0 and k < 9 else (info.title as String)
+	var lines: Array[Control] = [_text(title, 12), _text(info.desc, 12)]
+	if not (info.cost as Dictionary).is_empty():
+		lines.append(ResourceIcon.cost_row(info.cost, 12))
+	var row := HBoxContainer.new()
+	row.set_anchors_preset(Control.PRESET_FULL_RECT)
+	row.offset_left = 4
+	row.offset_right = -4
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(row)
+	# A picture of the model (the field and the bridge have none).
+	if info.role != "field" and info.role != "bridge":
+		var picture := BuildingPreview.make(info.kind, Vector2i(120, 92))
+		picture.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(picture)
+		_build_previews.append(picture)
+	var text := _stacked(lines)
+	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(text)
+	var kind: String = info.kind
+	b.pressed.connect(func() -> void: build_selected.emit(kind))
+	_build_buttons[kind] = b
+	return b
 
 
 ## Research at the Blacksmith or the Wizardry tower: one button for each

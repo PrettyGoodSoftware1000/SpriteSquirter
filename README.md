@@ -112,6 +112,16 @@ starts; they carry over into it.
    shows a picture of each building. **StoreHouseAlt** (the cleaned-up
    storehouse model, in the menu as "Storehouse Alt") is a **Showpiece**:
    it costs nothing to build and does nothing (`cost_showpiece_...`).
+   **Model testing**, at the bottom of the build menu, opens a page of
+   models being tried out, free to place and of no use: the **Raw
+   windmill** and **Raw treehouse** (Meshy models exactly as they came,
+   `assets/buildings/RawWindmill.glb` and `RawTreehouse.glb`, in their own
+   materials) and the **ClaudeCellShaded windmill** and **treehouse**, the
+   same models in the game's cel shading: their painting flattened into
+   four tones, its painted edges inked, the buildings' brushy paint texture
+   over it, flat bands of light with halftone dots in the shade, and a
+   thick ink outline (`BuildingFactory.CEL_LOOK`). They are not in
+   `Names.txt`, since they are not buildings of the game yet.
    **Treehouses and rope bridges.** There are four treehouses (Treehouse,
    Lookout treehouse, Twin treehouse, Great treehouse): houses on a deck
    up a tree, with a ladder; their leaves take the colours of the nature

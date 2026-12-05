@@ -1398,6 +1398,25 @@ func watch(pos: Vector3) -> void:
 	_cast_timer = 0.9
 
 
+## The ink outline is drawn as thick as the creature is grown: a newborn's
+## is a quarter of a grown one's (Balance "ink_small_creature"), so a small
+## creature is not lost in a heavy black line. Set on every mesh of it (the
+## outline shader's `ink_scale`), looked at twice a second.
+var _ink_timer := 0.0
+
+
+func ink_scale() -> float:
+	var t := clampf((size - START_SIZE) / (1.0 - START_SIZE), 0.0, 1.0)
+	return lerpf(Balance.num("ink_small_creature"), 1.0, t)
+
+
+func update_ink_scale() -> void:
+	var s := ink_scale()
+	for node in find_children("*", "GeometryInstance3D", true, false):
+		if node is MeshInstance3D:
+			(node as MeshInstance3D).set_instance_shader_parameter("ink_scale", s)
+
+
 func _process(delta: float) -> void:
 	_time += delta
 	if not hiding:
@@ -1405,6 +1424,10 @@ func _process(delta: float) -> void:
 		_shell_shock_taken = 0.0
 	_cast_timer = maxf(0.0, _cast_timer - delta)
 	_grow(delta)
+	_ink_timer -= delta
+	if _ink_timer <= 0.0:
+		_ink_timer = 0.5
+		update_ink_scale()
 	_update_buffs(delta)
 	_update_stats(delta)
 	_update_toss(delta)

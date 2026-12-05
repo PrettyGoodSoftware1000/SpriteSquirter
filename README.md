@@ -795,6 +795,32 @@ talents and training. Pointing at a neutral village's building or one of
 its people outlines all of that village's buildings and people in blue,
 and every other neutral village's in yellow.
 
+**Tweak Models** (a checkbox by the Creature model list, off at every
+start; its tooltip: "Shift click a building to edit visuals."): while it
+is on, shift-click any building and a small panel opens at the top, just
+right of the village's numbers, with sliders for how that kind of
+building is drawn. Only the ones its materials have are shown: Outline,
+Cel shading (flat cel bands to ordinary smooth light), Halftone dots, Ink
+lines, Ink line width, Fewer ink lines, Tones, Paint texture, Colour,
+Brightness, Contrast, Metal, Shine and Roughness. A change goes to every
+building of that kind at once, standing or built later. The game is
+paused while the panel is open (the camera still moves). **Reset** puts
+the kind back as it was built, **Copy** puts its numbers on the clipboard
+(to keep, or to have them made the kind's look for good), and **Close**
+or Esc closes it. Changes last for the game, not in a save
+(`scripts/ui/model_tweak.gd`).
+
+**Gooblin Rate** (a dev menu button) is a counter, not a setting: how
+fast every kind of enemy is spawning now and what makes it. It shows
+gooblins and gooblin archers a minute (all caves, then each cave), the
+base rate a cave, what neutral villages and scaling difficulty add (cave
+spawning does not rise by the day), what the gooblin buildings add,
+ogres (war huts), giant bats each raid (watchtowers), balrogs and when
+the next hatches, and Gooblin Junk a minute (which does rise by the day).
+
+A creature's ink outline is drawn as thick as it is grown: a newborn's is
+a quarter of a grown one's (`ink_small_creature`), thickening as it grows.
+
 Numbers can be written as percentages too (`150%` is 1.5): the weights and
 personality traits are.
 

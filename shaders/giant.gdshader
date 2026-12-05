@@ -35,8 +35,10 @@ uniform float detail = 0.0;
 uniform float detail_scale = 1.0;
 uniform float detail_ink = 0.0;
 // How strongly the shade breaks into halftone dots (1: as everything else;
-// 0: a plain band of shade).
+// 0: a plain band of shade), and how much the light falls in flat cel
+// bands (1) or smoothly (0) (toon.gdshaderinc's TOON_TWEAK).
 uniform float halftone = 1.0;
+uniform float cel = 1.0;
 
 varying vec3 o_pos;
 varying vec3 o_nrm;
@@ -92,5 +94,5 @@ void fragment() {
 	SPECULAR = 0.0;
 }
 
-#define TOON_HALFTONE
+#define TOON_TWEAK
 #include "res://shaders/toon.gdshaderinc"

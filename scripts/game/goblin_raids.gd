@@ -624,6 +624,74 @@ func spawn_at(cave: Node3D) -> Villager:
 	return g
 
 
+# --- Gooblin Rate (the dev menu's counter, 0.77) ----------------------------------
+
+## Gooblins (all kinds) a minute from every cave together now.
+func total_spawn_rate() -> float:
+	var total := 0.0
+	for cave in _caves:
+		if is_instance_valid(cave):
+			total += cave_rate(cave)
+	return total
+
+
+## What the dev menu's Gooblin Rate shows: how fast every kind of enemy is
+## coming now, and what that is made of (the base rate, the neutral
+## villages, scaling difficulty and the gooblins' buildings).
+func rate_report() -> String:
+	var caves: Array[Node3D] = []
+	for cave in _caves:
+		if is_instance_valid(cave):
+			caves.append(cave)
+	var total := total_spawn_rate()
+	var from_buildings := 0.0
+	for cave in caves:
+		from_buildings += _buildings_rate(cave)
+	var archer_share := clampf(Balance.num("goblin_archer_chance"), 0.0, 1.0)
+	var day := _day_cycle.day if _day_cycle != null else 1
+	var lines := PackedStringArray()
+	lines.append("All gooblins: %s a minute, from %d cave%s" % [_num2(total), caves.size(), "" if caves.size() == 1 else "s"])
+	lines.append("   Gooblins %s a minute   Gooblin archers %s a minute (%d%%)" % [
+		_num2(total * (1.0 - archer_share)), _num2(total * archer_share), roundi(archer_share * 100.0)])
+	var base_parts := PackedStringArray(["base %s" % _num2(Game.settings.goblin_rate)])
+	if neutral_start > 0:
+		base_parts.append("+%s for %d neutral village%s" % [_num2(neutral_start * Balance.num("neutral_goblin_spawn")), neutral_start, "" if neutral_start == 1 else "s"])
+	if not is_equal_approx(scaling_factor(), 1.0):
+		base_parts.append("x%s scaling" % _num2(scaling_factor()))
+	lines.append("   Each cave: %s a minute (%s), no rise by the day" % [_num2(spawn_rate()), ", ".join(base_parts)])
+	lines.append("   From gooblin buildings: %s a minute" % _num2(from_buildings))
+	for k in caves.size():
+		var built := 0
+		for node in get_tree().get_nodes_in_group("goblin_buildings"):
+			if node.get_meta("cave", null) == caves[k] and not (node as Destructible).destroyed:
+				built += 1
+		lines.append("   Cave %d: %s a minute (%s of it from %d building%s)" % [k + 1, _num2(cave_rate(caves[k])),
+			_num2(_buildings_rate(caves[k])), built, "" if built == 1 else "s"])
+	var huts := standing(OGRE_HOME).size()
+	var ogres_each := roundi(Balance.num("ogres_per_war_hut"))
+	lines.append("Ogres: %d (%d war hut%s x %d), the fallen replaced each nightfall" % [huts * ogres_each, huts, "" if huts == 1 else "s", ogres_each])
+	var towers := standing(BAT_HOME).size()
+	var bats_each := roundi(Balance.num("bats_per_watchtower"))
+	var from_night := roundi(Balance.num("bats_from_night"))
+	lines.append("Giant bats: %d each raid (%d watchtower%s x %d)%s" % [towers * bats_each, towers, "" if towers == 1 else "s", bats_each,
+		"" if nights >= from_night else ", from night %d" % from_night])
+	var balrogs := get_tree().get_nodes_in_group("balrogs").size()
+	var most_balrogs := roundi(Balance.num("balrogs"))
+	var balrog_line := "Balrogs: %d of %d" % [balrogs, most_balrogs]
+	if balrogs < most_balrogs:
+		balrog_line += ", the next in %s min" % _num2(maxf(_balrog_timer, 0.0) / 60.0)
+	else:
+		balrog_line += ", the next %s min after one dies" % _num2(Balance.num("balrog_respawn_minutes"))
+	lines.append(balrog_line)
+	lines.append("Gooblin Junk: %s a minute (base %s on day %d, +%s a day; buildings %s)" % [_num2(junk_rate()), _num2(base_junk_rate()), day,
+		_num2(float(Game.settings.get("goblin_junk_per_day", 10.0))), _num2(buildings_junk_rate())])
+	return "\n".join(lines)
+
+
+static func _num2(value: float) -> String:
+	return str(roundi(value)) if is_equal_approx(value, roundf(value)) else "%.2f" % value
+
+
 # --- What the mouse shows ------------------------------------------------------
 
 ## What pointing at `cave` shows: how fast it spawns (with its buildings)

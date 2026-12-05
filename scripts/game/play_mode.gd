@@ -339,6 +339,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		hud.show_spell_research(false)
 		get_viewport().set_input_as_handled()
 		return
+	if button and button.pressed and button.button_index == MOUSE_BUTTON_LEFT and button.shift_pressed \
+			and Game.tweak_models and mode == Mode.COMMAND and _armed < 0 and not _choosing:
+		# Tweak Models: shift-click a building for its look's sliders.
+		var tweaked := building_at_pointer()
+		if tweaked != null:
+			hud.model_tweak.open(tweaked)
+			get_viewport().set_input_as_handled()
+			return
 	if button and button.pressed:
 		if button.button_index == MOUSE_BUTTON_LEFT:
 			if _armed >= 0 and not _choosing:
@@ -771,6 +779,36 @@ func _on_spell_research_selected(id: String) -> void:
 	else:
 		hud.set_hint("Researching %s: %s minutes." % [SpellBook.find(id).name, Hud._number(SpellBook.research_seconds(id) / 60.0)])
 	hud.update_spell_research(village)
+
+
+## Any building under the pointer (anyone's, a goblin's too), or null: the
+## one the pointer's ray hits, or else the one standing where it points.
+func building_at_pointer() -> Destructible:
+	var cam := Game.camera_rig.camera if Game.camera_rig != null else null
+	if cam != null:
+		var mouse := get_viewport().get_mouse_position()
+		var from := cam.project_ray_origin(mouse)
+		var query := PhysicsRayQueryParameters3D.create(from, from + cam.project_ray_normal(mouse) * 3000.0)
+		var hit := cam.get_world_3d().direct_space_state.intersect_ray(query)
+		var node: Node = hit.get("collider", null)
+		while node != null:
+			if node is Destructible and (node as Destructible).is_building:
+				return node
+			node = node.get_parent()
+	if _cursor_hit == null:
+		return null
+	var p: Vector3 = _cursor_hit
+	var best: Destructible = null
+	var best_d := INF
+	for node in get_tree().get_nodes_in_group("buildings"):
+		var b := node as Destructible
+		if b == null or b.destroyed or b.is_ghost:
+			continue
+		var d := Vector2(b.global_position.x - p.x, b.global_position.z - p.z).length()
+		if d < b.footprint * 1.2 + 1.0 and d < best_d:
+			best_d = d
+			best = b
+	return best
 
 
 ## The Shrine under the mouse, or null.
@@ -2046,6 +2084,8 @@ func _update_ui() -> void:
 	hud.update_buffs(village, creature, self)
 	if hud.is_scaling_menu_open():
 		hud.set_scaling_report(raids.scaling_report())
+	if hud.is_rate_open():
+		hud.set_rate_report(raids.rate_report())
 	_update_toggle_buffs()
 	hud.set_blood(village.blood_active())
 	if hud.is_build_menu_open():

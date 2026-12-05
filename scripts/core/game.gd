@@ -73,6 +73,9 @@ var scaling_difficulty := false
 ## The creature's model, for the dev menu's Creature model ("" its own; see
 ## Creature.models_for()).
 var creature_model := ""
+## The dev menu's Tweak Models (0.77; off at every start): shift-click a
+## building for sliders of how its kind is drawn (ModelTweak).
+var tweak_models := false
 ## mode: "menu", "play" or "editor". map_path: a saved map, or "" for a
 ## world made from world_seed. size: map size for a world made from a seed.
 ## map_data: a map held in memory instead of a file (the editor uses it to

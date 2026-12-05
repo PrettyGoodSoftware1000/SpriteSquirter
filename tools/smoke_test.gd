@@ -952,6 +952,44 @@ func _run() -> void:
 			tb.free()
 		_check(testing_ok and BuildingCatalog.find("test_windmill_raw").title == "Raw windmill" and BuildingCatalog.find("test_treehouse_cel").title == "ClaudeCellShaded treehouse",
 			"the build menu's Model testing has the raw windmill and treehouse (no edits) and their Vibrant, ClaudeCellShaded and ClaudeCellShadedLight versions, free (%s m)" % str(testing_heights))
+		# Tweak Models: shift-click a building for sliders of how its kind is
+		# drawn; every one of that kind changes, and the game waits meanwhile.
+		var tip_ok := play.hud._tweak_check.tooltip_text == "Shift click a building to edit visuals." and not play.hud._tweak_check.button_pressed and not Game.tweak_models
+		var tweak_a := BuildingFactory.create("test_windmill_light", RandomNumberGenerator.new())
+		game.world_root.add_child(tweak_a)
+		tweak_a.global_position = village.center + Vector3(-40, 0, 35)
+		play.hud._tweak_check.button_pressed = true
+		play.hud.model_tweak.open(tweak_a)
+		var tweak_paused := get_tree().paused and play.hud.model_tweak.visible and play.hud.model_tweak._rows.get_child_count() >= 8
+		ModelTweak.set_value("test_windmill_light", "cel", 0.25)
+		ModelTweak.set_value("test_windmill_light", "outline", 0.1)
+		var tweak_b := BuildingFactory.create("test_windmill_light", RandomNumberGenerator.new())
+		var tweak_other := BuildingFactory.create("test_windmill_cel", RandomNumberGenerator.new())
+		var tweak_mat_a := (tweak_a.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).get_surface_override_material(0) as ShaderMaterial
+		var tweak_mat_b := (tweak_b.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).get_surface_override_material(0) as ShaderMaterial
+		var other_mat := (tweak_other.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).get_surface_override_material(0) as ShaderMaterial
+		play.hud.model_tweak.close()
+		_check(tip_ok and tweak_paused and not get_tree().paused and tweak_mat_a == tweak_mat_b and is_equal_approx(float(tweak_mat_a.get_shader_parameter("cel")), 0.25)
+			and is_equal_approx(float((tweak_mat_a.next_pass as ShaderMaterial).get_shader_parameter("width")), 0.1)
+			and is_equal_approx(float(ModelTweak.value_of(other_mat, "cel")), 1.0),
+			"Tweak Models (off at first): shift-click a building and its kind's sliders change every one of it, while the game waits")
+		play.hud._tweak_check.button_pressed = false
+		ModelTweak._copies.erase("test_windmill_light")
+		tweak_a.queue_free()
+		tweak_b.free()
+		tweak_other.free()
+		# A small creature's ink outline is thin; a grown one's full.
+		var beast_size_was := play.creature.size
+		play.creature.size = Creature.START_SIZE
+		play.creature.update_ink_scale()
+		var ink_small := play.creature.ink_scale()
+		var ink_mesh := play.creature.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
+		var ink_set := float(ink_mesh.get_instance_shader_parameter("ink_scale"))
+		play.creature.size = 1.0
+		_check(is_equal_approx(ink_small, Balance.num("ink_small_creature")) and is_equal_approx(ink_set, ink_small) and is_equal_approx(play.creature.ink_scale(), 1.0),
+			"a newborn creature's outline is ink_small_creature as thick (%d%%) as a grown one's" % roundi(ink_small * 100.0))
+		play.creature.size = beast_size_was
+		play.creature.update_ink_scale()
 		Game.dev_menu = true
 		play.hud.set_dev_visible(true)
 		_check((play.hud._build_buttons[store_kind] as Button).tooltip_text.contains(BuildingCatalog.find(store_kind).name), "with the dev menu open, the build menu tells the model's name")
@@ -1177,6 +1215,16 @@ func _run() -> void:
 			"scaling difficulty: each check in effect adds its points to the gooblins' spawning, junk and building (+%d%%)" % roundi(scaled * 100.0))
 		game.settings.scaling_fighters_many = many_was
 		Game.scaling_difficulty = scaling_was
+		# Gooblin Rate (the dev menu's counter): how fast every enemy comes now.
+		var rate_total := 0.0
+		for cave in play.raids._caves:
+			if is_instance_valid(cave):
+				rate_total += play.raids.cave_rate(cave)
+		var rate_text := play.raids.rate_report()
+		_check(is_equal_approx(play.raids.total_spawn_rate(), rate_total) and rate_text.contains("All gooblins: %s a minute" % GoblinRaids._num2(rate_total))
+			and rate_text.contains("Ogres") and rate_text.contains("Giant bats") and rate_text.contains("Balrogs") and rate_text.contains("Gooblin Junk")
+			and play.hud._rate_panel != null,
+			"the dev menu's Gooblin Rate counts what every enemy spawns at now (%s gooblins a minute)" % GoblinRaids._num2(rate_total))
 		play.raids._update_scaling()
 		# Buildings catch fire half as readily as trees do (building_fire_share).
 		var fire_test := BuildingFactory.create("treehouse", RandomNumberGenerator.new())

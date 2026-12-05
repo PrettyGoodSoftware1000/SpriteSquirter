@@ -16,6 +16,10 @@ uniform float ink = 0.8;
 uniform float moss = 0.0;
 uniform vec3 glow_color : source_color = vec3(0.0);
 uniform float glow_energy = 0.0;
+// Tweak Models (0.77): halftone dots and cel bands (toon.gdshaderinc's
+// TOON_TWEAK; 1 and 1 as everything is drawn).
+uniform float halftone = 1.0;
+uniform float cel = 1.0;
 
 instance uniform float burn = 0.0;
 instance uniform vec3 tint : source_color = vec3(1.0);
@@ -67,4 +71,5 @@ void fragment() {
 	EMISSION = vec3(1.0, 0.32, 0.04) * ember * 5.0 + glow_color * glow_energy * (0.7 + 0.3 * d.r) * paint;
 }
 
+#define TOON_TWEAK
 #include "res://shaders/toon.gdshaderinc"

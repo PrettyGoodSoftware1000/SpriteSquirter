@@ -218,6 +218,14 @@ var _model_pick: OptionButton
 var _model_ids: Array[String] = []
 var _scaling_panel: PanelContainer
 var _scaling_report: Label
+## The dev menu's Gooblin Rate: how fast every enemy is coming now.
+var _rate_panel: PanelContainer
+var _rate_report: Label
+## Tweak Models' panel (shift-click a building).
+var model_tweak: ModelTweak
+## The village's numbers at the top left (Tweak Models' panel opens beside it).
+var _status_panel: PanelContainer
+var _tweak_check: CheckBox
 ## What the thing under the mouse is (a goblin cave or building), by the pointer.
 var _tip_panel: PanelContainer
 var _tip: Label
@@ -275,6 +283,7 @@ func _build_status_panel(root: Control) -> void:
 	panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	panel.position = Vector2(10, 10)
 	root.add_child(panel)
+	_status_panel = panel
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 4)
 	panel.add_child(box)
@@ -1264,8 +1273,16 @@ func _build_dev_menu(root: Control) -> void:
 	cheats.add_child(advance)
 	var scaling := _button("Scaling")
 	scaling.tooltip_text = "Scaling difficulty: its checks and points, and how much stronger the gooblins are now."
-	scaling.pressed.connect(func() -> void: _scaling_panel.visible = not _scaling_panel.visible)
+	scaling.pressed.connect(func() -> void:
+		_scaling_panel.visible = not _scaling_panel.visible
+		_rate_panel.visible = false)
 	cheats.add_child(scaling)
+	var rate := _button("Gooblin Rate")
+	rate.tooltip_text = "How fast every kind of enemy is spawning now, and what makes it."
+	rate.pressed.connect(func() -> void:
+		_rate_panel.visible = not _rate_panel.visible
+		_scaling_panel.visible = false)
+	cheats.add_child(rate)
 	var model_row := HBoxContainer.new()
 	model_row.add_theme_constant_override("separation", 8)
 	dev.add_child(model_row)
@@ -1276,6 +1293,16 @@ func _build_dev_menu(root: Control) -> void:
 		if i >= 0 and i < _model_ids.size():
 			creature_model_requested.emit(_model_ids[i]))
 	model_row.add_child(_model_pick)
+	_tweak_check = CheckBox.new()
+	_tweak_check.text = "Tweak Models"
+	_tweak_check.tooltip_text = "Shift click a building to edit visuals."
+	_tweak_check.focus_mode = Control.FOCUS_NONE
+	_tweak_check.button_pressed = Game.tweak_models
+	_tweak_check.toggled.connect(func(on: bool) -> void:
+		Game.tweak_models = on
+		if not on:
+			model_tweak.close())
+	model_row.add_child(_tweak_check)
 
 	dev.add_child(_heading("Terrain tools"))
 	var sculpt := HBoxContainer.new()
@@ -1334,6 +1361,38 @@ func _build_dev_menu(root: Control) -> void:
 	_stats.add_theme_font_size_override("font_size", 12)
 	dev.add_child(_stats)
 	_build_scaling_menu(root)
+	_build_rate_panel(root)
+	model_tweak = ModelTweak.new()
+	model_tweak.beside = _status_panel
+	root.add_child(model_tweak)
+
+
+## The dev menu's Gooblin Rate: a counter, not a setting.
+func _build_rate_panel(root: Control) -> void:
+	_rate_panel = PanelContainer.new()
+	_rate_panel.set_anchors_preset(Control.PRESET_CENTER_LEFT)
+	_rate_panel.position = Vector2(12, 120)
+	_rate_panel.visible = false
+	root.add_child(_rate_panel)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 3)
+	_rate_panel.add_child(box)
+	box.add_child(_heading("Gooblin Rate"))
+	_rate_report = _text("", 12)
+	_rate_report.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_rate_report.modulate = Color(1.0, 0.9, 0.6)
+	box.add_child(_rate_report)
+	var close := _button("Close")
+	close.pressed.connect(func() -> void: _rate_panel.visible = false)
+	box.add_child(close)
+
+
+func is_rate_open() -> bool:
+	return _rate_panel != null and _rate_panel.visible
+
+
+func set_rate_report(text: String) -> void:
+	_rate_report.text = text
 
 
 ## The Scaling menu (the dev menu's Scaling button): scaling difficulty's
@@ -1707,6 +1766,7 @@ func set_dev_visible(shown: bool) -> void:
 	_dev_panel.visible = shown
 	if not shown:
 		_scaling_panel.visible = false
+		_rate_panel.visible = false
 	# (Never taller than the window: it scrolls.)
 	_dev_scroll.custom_minimum_size = Vector2(0.0, maxf(200.0, get_viewport().get_visible_rect().size.y - 170.0))
 	_update_build_tooltips()

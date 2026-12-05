@@ -233,6 +233,9 @@ creature_range_roots = 70
 creature_range_rain = 60
 creature_range_blood = 45
 
+# --- The creature's ink outline (0.77) -------------------------------------------
+ink_small_creature = 25%            # a newborn creature's outline is this thick (of a grown one's); it thickens as it grows
+
 # --- Influence (0.70): each villager adds less, the more there are --------------
 # (The dev menu's Starting influence comes first.)
 influence_first_people = 25         # the first this many villagers...

@@ -154,6 +154,8 @@ static func create(kind: String, rng: RandomNumberGenerator) -> Destructible:
 	b.flammability = 0.35
 	b.burn_duration = rng.randf_range(16.0, 26.0)
 	_add_collider(b, b.footprint * 0.8, top)
+	# (A kind tweaked with the dev menu's Tweak Models wears its copies.)
+	ModelTweak.apply(b)
 	return b
 
 
@@ -703,6 +705,10 @@ const LIGHT_OUTLINE := 0.22
 const VIBRANT_LOOK := {"saturate": 1.4, "contrast": 1.15, "brighten": 1.05, "metal": 0.25, "shine": 0.25, "min_roughness": 0.55}
 
 
+## The model testing looks made so far: "<style>|<the model's material>" -> material.
+static var _test_looks := {}
+
+
 ## A model testing building: model `path`, `tall` metres tall, standing on
 ## the ground, in `style` (see TEST_MODELS; "raw": its own material, no edits).
 static func _build_test_model(b: Destructible, path: String, tall: float, style: String) -> float:
@@ -716,13 +722,20 @@ static func _build_test_model(b: Destructible, path: String, tall: float, style:
 	mi.position.y = -box.position.y * scale - 0.2
 	for s in source.mesh.get_surface_count():
 		var own := source.get_active_material(s)
-		match style:
-			"cel":
-				mi.set_surface_override_material(s, _cel_shaded(own, scale, CEL_LOOK, CEL_OUTLINE))
-			"light":
-				mi.set_surface_override_material(s, _cel_shaded(own, scale, LIGHT_LOOK, LIGHT_OUTLINE))
-			"vibrant":
-				mi.set_surface_override_material(s, _vibrant(own))
+		if style == "raw" or own == null:
+			continue
+		# (One material for every building of a look, as the game's own
+		# buildings share theirs: Tweak Models changes them all through it.)
+		var key := "%s|%d" % [style, own.get_instance_id()]
+		if not _test_looks.has(key):
+			match style:
+				"cel":
+					_test_looks[key] = _cel_shaded(own, scale, CEL_LOOK, CEL_OUTLINE)
+				"light":
+					_test_looks[key] = _cel_shaded(own, scale, LIGHT_LOOK, LIGHT_OUTLINE)
+				"vibrant":
+					_test_looks[key] = _vibrant(own)
+		mi.set_surface_override_material(s, _test_looks[key])
 	mi.set_meta("debris", true)
 	b.add_child(mi)
 	scene.free()

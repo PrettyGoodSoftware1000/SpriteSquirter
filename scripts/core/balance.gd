@@ -30,7 +30,7 @@ const DEFAULTS := {
 	"gust_raven_speed": 2.0, "gust_raven_seconds": 15.0, "gust_raven_flight": 60.0,
 	"talent_cost": 1.0, "building_fire_share": 0.5, "repair_per_second": 4.0, "repair_crew": 2.0, "combat_range": 50.0,
 	"banshee_ranged_share": 0.5, "creature_range_fireball": 70.0, "creature_range_lightning": 70.0, "creature_range_roots": 70.0,
-	"creature_range_rain": 60.0, "creature_range_blood": 45.0, "influence_first_people": 25.0, "influence_first": 2.0, "influence_second_people": 50.0,
+	"creature_range_rain": 60.0, "creature_range_blood": 45.0, "ink_small_creature": 0.25, "influence_first_people": 25.0, "influence_first": 2.0, "influence_second_people": 50.0,
 	"influence_second": 1.5, "influence_after": 1.0, "move_speed": 1.25, "fraternity_seconds": 120.0, "treant_count": 3.0, "treant_reach": 40.0, "treant_seconds": 60.0, "treant_speed": 2.0,
 	"demon_eye_range": 60.0, "shell_shock_damage": 1000.0, "shell_shock_range": 60.0,
 	"buff_cost_flag": 5.0, "buff_upkeep_flag": 1.0, "buff_upkeep_seconds_flag": 300.0,

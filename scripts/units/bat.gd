@@ -111,7 +111,7 @@ func _process(delta: float) -> void:
 			_fall.y -= 20.0 * delta
 			global_position += _fall * delta
 			_body.rotation.x += delta * 5.0
-			var ground := Game.terrain.surface_height(global_position.x, global_position.z)
+			var ground := Game.terrain_at(global_position).surface_height(global_position.x, global_position.z)
 			if global_position.y <= ground + 0.6:
 				global_position.y = ground + 0.6
 				if _grounded == 0.0:
@@ -137,7 +137,7 @@ func _fly_to(goal: Vector3, delta: float) -> float:
 	var flat := Vector3(to.x, 0.0, to.z)
 	var far := flat.length()
 	var speed := Balance.num("bat_speed") * Balance.num("move_speed")
-	var cruise := Game.terrain.surface_height(global_position.x, global_position.z) + CRUISE
+	var cruise := Game.top_ground_at(global_position.x, global_position.z, false).surface_height(global_position.x, global_position.z) + CRUISE
 	# Start the stoop from about one and a half times the cruising height away.
 	var want := lerpf(goal.y, maxf(cruise, goal.y), smoothstep(4.0, CRUISE * 1.5, far))
 	var step := flat.normalized() * minf(speed * delta, far) if far > 0.01 else Vector3.ZERO

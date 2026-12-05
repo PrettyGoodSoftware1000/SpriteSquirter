@@ -327,7 +327,7 @@ func _update_feet(delta: float) -> void:
 		var at := FOOTFALLS[k]
 		if (before < at and _phase >= at) or (_phase < before and (before < at or _phase >= at)):
 			var toe := _skel.global_transform * _skel.get_bone_global_pose(_bone[TOES[k]]).origin
-			toe.y = Game.terrain.get_height(toe.x, toe.z)
+			toe.y = _ground().get_height(toe.x, toe.z)
 			_plant[k] = toe
 			_on_footfall(toe)
 
@@ -568,7 +568,7 @@ func _update_attacks(delta: float) -> void:
 				_stroll_at = Game.now + randf_range(10.0, 22.0)
 				var a := randf() * TAU
 				var p := _post + Vector3(sin(a), 0.0, cos(a)) * randf_range(2.0, 7.0)
-				if Game.terrain.is_inside(p.x, p.z) and Game.terrain.is_dry(p.x, p.z):
+				if _ground().is_inside(p.x, p.z) and _ground().is_dry(p.x, p.z):
 					auto_move(p)
 		return
 	has_target = false

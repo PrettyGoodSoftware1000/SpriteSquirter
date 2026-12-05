@@ -5,6 +5,8 @@ shader_type spatial;
 
 // Samples along one side of the terrain data textures (map size + 1).
 uniform float world_n = 257.0;
+// An upper ground's level (0.79): heights in the textures are above it.
+uniform float base_level = 0.0;
 uniform sampler2D scorch_tex : filter_linear, repeat_disable;
 uniform sampler2D mask_tex : filter_linear, repeat_disable;
 uniform sampler2D ground_tex : filter_linear, repeat_disable;
@@ -35,7 +37,7 @@ void vertex() {
 
 void fragment() {
 	// Everything below this height is the void around the floating island.
-	if (w_pos.y < -40.0) {
+	if (w_pos.y - base_level < -40.0) {
 		discard;
 	}
 	vec3 n = normalize(w_nrm);
@@ -45,7 +47,7 @@ void fragment() {
 	vec3 ground = texture(ground_tex, muv).rgb;
 	vec3 nz = texture(noise_tex, w_pos.xz * 0.02).rgb;
 	vec3 nz2 = texture(noise_tex, w_pos.xz * 0.11 + 0.3).rgb;
-	float h = w_pos.y;
+	float h = w_pos.y - base_level;
 	float slope = 1.0 - n.y;
 
 	vec3 gd = texture(ground_detail, w_pos.xz * 0.21).rgb;

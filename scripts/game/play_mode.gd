@@ -256,8 +256,7 @@ func _ready() -> void:
 		var m := StartMarker.new()
 		m.index = k
 		add_child(m)
-		var p := starts[k]
-		m.global_position = Vector3(p.x, Game.terrain.get_height(p.x, p.y), p.y)
+		m.global_position = start_point(k)
 		_markers.append(m)
 	if _markers.is_empty():
 		# A map without start locations: begin in the middle of the island.
@@ -267,6 +266,16 @@ func _ready() -> void:
 		hud.set_prompt(Texts.line("choose_start", {"map": _info.name}))
 		_show_neutral_count()
 	_set_mode(Mode.COMMAND)
+
+
+## Start location `k` on its ground (a map keeps each start's height since
+## 0.79: a start can be on an island above or below the first).
+func start_point(k: int) -> Vector3:
+	var p: Vector2 = (_info.starts as PackedVector2Array)[k]
+	var heights: PackedFloat32Array = _info.get("start_heights", PackedFloat32Array())
+	if k < heights.size():
+		return Game.on_ground(Vector3(p.x, heights[k] + 1.0, p.y))
+	return Vector3(p.x, Game.terrain.get_height(p.x, p.y), p.y)
 
 
 ## How many neutral villages there will be: Game.neutral_villages, but no
@@ -298,7 +307,7 @@ func _process(delta: float) -> void:
 			_finish_field()
 	_painting = _painting and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 	if _painting and _cursor_hit != null:
-		Game.terrain.sculpt(sculpt_brush, _cursor_hit, brush_radius, delta, _flatten_height)
+		Game.terrain_at(_cursor_hit + Vector3.UP).sculpt(sculpt_brush, _cursor_hit, brush_radius, delta, _flatten_height)
 	_update_ring()
 	_update_ghost()
 	_update_spell_cursor()
@@ -540,7 +549,7 @@ func _found(pos: Vector3, start_index: int) -> void:
 	var out := Vector2(pos.x, pos.z)
 	var dir := (-out).normalized() if out.length() > 1.0 else Vector2.RIGHT
 	var spot := out + dir * (PlayerVillage.HOME_RADIUS + 12.0)
-	_make_creature(Vector3(spot.x, 0.0, spot.y), atan2(dir.x, dir.y))
+	_make_creature(Game.on_ground(Vector3(spot.x, pos.y + 1.0, spot.y)), atan2(dir.x, dir.y))
 	Game.camera_rig.focus_on(pos)
 	Game.camera_rig.set_zoom(75.0)
 
@@ -563,15 +572,15 @@ func _found_neutrals(taken: int) -> void:
 	var wanted := mini(neutral_count(), free.size())
 	for n in wanted:
 		var k: int = free.pop_at(rng.randi() % free.size())
-		found_neutral(starts[k], k if not _info.from_map else -1)
+		found_neutral(starts[k], k if not _info.from_map else -1, start_point(k).y)
 	GoblinRaids.neutral_start = neutrals.size()
 
 
 ## Starts a neutral village at `p` (`site`: its village site in a built-up
 ## random world, else -1).
-func found_neutral(p: Vector2, site := -1) -> NeutralVillage:
+func found_neutral(p: Vector2, site := -1, y := NAN) -> NeutralVillage:
 	var nv := add_neutral("Neutral village %d" % (neutrals.size() + 1))
-	nv.found(Vector3(p.x, Game.terrain.get_height(p.x, p.y), p.y), site)
+	nv.found(Vector3(p.x, Game.terrain.get_height(p.x, p.y), p.y) if is_nan(y) else Game.on_ground(Vector3(p.x, y + 1.0, p.y)), site)
 	return nv
 
 
@@ -916,7 +925,7 @@ func _ruler_click(p: Vector3) -> void:
 
 
 func _command_move(pos: Vector3) -> void:
-	if creature == null or not Game.terrain.is_inside(pos.x, pos.z):
+	if creature == null or not Game.ground_at(pos + Vector3.UP).is_inside(pos.x, pos.z):
 		return
 	creature.move_to(pos)
 	Game.effects.spawn_marker(pos)
@@ -1008,7 +1017,7 @@ func _update_toggle_buffs() -> void:
 ## Right-click: the creature goes there, fighting whatever it meets on the
 ## way (see Creature.attack_move()).
 func _command_attack_move(pos: Vector3) -> void:
-	if creature == null or not Game.terrain.is_inside(pos.x, pos.z):
+	if creature == null or not Game.ground_at(pos + Vector3.UP).is_inside(pos.x, pos.z):
 		return
 	creature.attack_move(pos)
 	Game.effects.spawn_marker(pos, Color(1.0, 0.35, 0.25, 0.9))
@@ -1503,8 +1512,7 @@ func _raven_at_screen(point: Vector2) -> bool:
 
 ## The ground under the raven.
 func _raven_ground() -> Vector3:
-	var p := creature.global_position
-	return Vector3(p.x, Game.terrain.get_height(p.x, p.z), p.z)
+	return Game.on_ground(creature.global_position + Vector3.UP)
 
 
 ## A failed spell's pointer shakes from side to side, dying away, then is the
@@ -1670,7 +1678,7 @@ func _clear_place_bridges() -> void:
 
 ## Why a building can't go at `p`, or "" if it can.
 func _placement_problem(p: Vector3, footprint: float) -> String:
-	var terrain := Game.terrain
+	var terrain := Game.terrain_at(p + Vector3.UP)
 	if not terrain.is_dry(p.x, p.z):
 		return "Buildings need dry land."
 	if not village.in_territory(p):
@@ -1712,7 +1720,7 @@ func _place_building(keep_placing: bool) -> void:
 		return
 	var p: Vector3 = _cursor_hit
 	var footprint := _ghost.footprint
-	var terrain := Game.terrain
+	var terrain := Game.terrain_at(p + Vector3.UP)
 	var h := terrain.average_height(p, footprint)
 	# Level a pad for the building, blending out into the surrounding ground.
 	terrain.apply_brush(Vector3(p.x, h, p.z), footprint + 3.0, Terrain.Brush.FLATTEN, 1.0, h, footprint / (footprint + 3.0))
@@ -1897,7 +1905,7 @@ func _update_field() -> void:
 	var w := clampf(drag.dot(right), -CropField.MAX_SIDE, CropField.MAX_SIDE)
 	var d := clampf(drag.dot(forward), -CropField.MAX_SIDE, CropField.MAX_SIDE)
 	_field_center = _field_from + right * w * 0.5 + forward * d * 0.5
-	_field_center.y = Game.terrain.get_height(_field_center.x, _field_center.z)
+	_field_center.y = Game.terrain_at(_field_from + Vector3.UP).get_height(_field_center.x, _field_center.z)
 	_field_size = Vector2(absf(w), absf(d))
 	_field_problem_text = _field_problem()
 
@@ -1906,7 +1914,7 @@ func _update_field() -> void:
 func _field_problem() -> String:
 	if _field_size.x < CropField.MIN_SIDE or _field_size.y < CropField.MIN_SIDE:
 		return "Keep dragging: a field is at least %d m on each side." % int(CropField.MIN_SIDE)
-	var terrain := Game.terrain
+	var terrain := Game.terrain_at(_field_center + Vector3.UP)
 	var points := CropField.rect_corners(_field_center, _field_size, _field_yaw)
 	points.append(_field_center)
 	for k in 4:
@@ -2025,7 +2033,8 @@ func _set_palette(index: int) -> void:
 func _cycle_grass() -> void:
 	Game.grass_level = (Game.grass_level + 1) % Grass.DENSITY_LEVELS.size()
 	Grass.density = Grass.DENSITY_LEVELS[Game.grass_level]
-	Game.terrain.grass.rebuild()
+	for g in Game.grounds:
+		g.grass.rebuild()
 	hud.set_grass(Grass.DENSITY_NAMES[Game.grass_level])
 
 

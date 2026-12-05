@@ -171,7 +171,7 @@ func _complete() -> void:
 		b.add_to_group("player_buildings")
 	b.set_meta("kind", kind)
 	if bridge == null:
-		Game.terrain.add_bare(b.global_position, footprint + 1.5, 0.9)
+		Game.terrain_at(b.global_position + Vector3.UP).add_bare(b.global_position, footprint + 1.5, 0.9)
 	Game.effects.spawn_dust(b.global_position, clampf(footprint * 0.6, 0.8, 2.5))
 	completed.emit(b)
 	queue_free()

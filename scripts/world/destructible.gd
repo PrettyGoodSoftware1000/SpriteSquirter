@@ -29,6 +29,8 @@ var _burn_time := 0.0
 var _spread_timer := 0.0
 var _geometry: Array[GeometryInstance3D] = []
 var _fires: Array[FireEmitter] = []
+## The route finder it blocks (the one of the ground it stands on).
+var _paths_of: PathGrid
 
 
 func _ready() -> void:
@@ -48,21 +50,25 @@ func _ready() -> void:
 
 func _list_trunk() -> void:
 	if not destroyed and is_inside_tree() and is_in_group("trees") and Game.terrain != null and is_instance_valid(Game.terrain):
-		Game.path_grid().add_trunk(self)
+		# (On the route finder of the ground it stands on, 0.79.)
+		var grid := Game.path_grid(Game.terrain_at(global_position + Vector3.UP))
+		grid.add_trunk(self)
 		tree_exiting.connect(func() -> void:
-			if Game.terrain != null and is_instance_valid(Game.terrain):
-				Game.path_grid().remove_trunk(self), CONNECT_ONE_SHOT)
+			if Game.terrain != null and is_instance_valid(Game.terrain) and is_instance_valid(grid.terrain):
+				grid.remove_trunk(self), CONNECT_ONE_SHOT)
 
 
 func _block_paths() -> void:
 	if is_building and not destroyed and is_inside_tree() and Game.terrain != null and is_instance_valid(Game.terrain):
-		Game.path_grid().add_building(self)
+		_paths_of = Game.path_grid(Game.terrain_at(global_position + Vector3.UP))
+		_paths_of.add_building(self)
 
 
 ## Lets walkers through where it stood.
 func _unblock_paths() -> void:
 	if Game.terrain != null and is_instance_valid(Game.terrain):
-		Game.path_grid().remove_building(self)
+		var grid := _paths_of if _paths_of != null and is_instance_valid(_paths_of.terrain) else Game.path_grid(Game.terrain_at(global_position + Vector3.UP))
+		grid.remove_building(self)
 
 
 func damage(amount: float, from: Vector3, force: float) -> void:
@@ -200,7 +206,7 @@ func shatter(from: Vector3, force: float, quiet := false) -> void:
 	if quiet:
 		queue_free()
 		return
-	Game.terrain.add_scorch(global_position, footprint + 1.5, 0.5 if burning else 0.2)
+	Game.terrain_at(global_position + Vector3.UP).add_scorch(global_position, footprint + 1.5, 0.5 if burning else 0.2)
 	Game.effects.spawn_dust(global_position, clampf(footprint * 0.5, 0.6, 2.5))
 	if burning:
 		for k in 2:

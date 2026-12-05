@@ -106,7 +106,7 @@ func _ready() -> void:
 	add_child(_sprouts)
 
 	# Tilled soil, and a post at each corner.
-	var terrain := Game.terrain
+	var terrain := Game.terrain_at(global_position + Vector3.UP)
 	var step := 1.4
 	for j in int(size.y / step) + 1:
 		for i in int(size.x / step) + 1:
@@ -331,7 +331,7 @@ func _refresh() -> void:
 
 ## Puts every clump on the ground.
 func _settle() -> void:
-	var terrain := Game.terrain
+	var terrain := Game.terrain_at(global_position + Vector3.UP)
 	for k in _spots.size():
 		var world := to_global(Vector3(_spots[k].x, 0.0, _spots[k].z))
 		_spots[k].y = terrain.get_height(world.x, world.z) - global_position.y

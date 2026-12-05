@@ -64,7 +64,7 @@ func _inside(p: Vector3) -> bool:
 
 
 func _build() -> void:
-	var terrain := Game.terrain
+	var terrain := Game.terrain_at(global_position + Vector3.UP)
 	var origin := global_position
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()

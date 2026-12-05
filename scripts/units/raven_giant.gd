@@ -297,7 +297,7 @@ func _update_feet(delta: float) -> void:
 		var at := FOOTFALLS[k]
 		if (before < at and _phase >= at) or (_phase < before and (before < at or _phase >= at)):
 			var foot := _skel.global_transform * _skel.get_bone_global_pose(_bone[FEET[k]]).origin
-			foot.y = Game.terrain.get_height(foot.x, foot.z)
+			foot.y = _ground().get_height(foot.x, foot.z)
 			_plant[k] = foot
 			_on_footfall(foot)
 

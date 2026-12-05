@@ -19,7 +19,8 @@ func _ready() -> void:
 ## height instead of hugging the ground (the editor's land brush, over the sky).
 func draw(center: Vector3, radii: Array, color: Color, at_height := INF) -> void:
 	_mesh.clear_surfaces()
-	var terrain := Game.terrain
+	# (The ground under the centre: islands can be stacked, 0.79.)
+	var terrain := Game.terrain_at(center + Vector3.UP)
 	for radius in radii:
 		var r: float = radius
 		_mesh.surface_begin(Mesh.PRIMITIVE_LINE_STRIP, _material)
@@ -38,7 +39,7 @@ func draw(center: Vector3, radii: Array, color: Color, at_height := INF) -> void
 ## A closed outline through `corners` (world positions), hugging the ground.
 func draw_loop(corners: PackedVector3Array, color: Color) -> void:
 	_mesh.clear_surfaces()
-	var terrain := Game.terrain
+	var terrain := Game.terrain_at(corners[0] + Vector3.UP) if not corners.is_empty() else Game.terrain
 	_mesh.surface_begin(Mesh.PRIMITIVE_LINE_STRIP, _material)
 	_mesh.surface_set_color(color)
 	for k in corners.size():

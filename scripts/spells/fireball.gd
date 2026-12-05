@@ -88,7 +88,7 @@ func _process(delta: float) -> void:
 			_fizzle(pos)
 			return
 		_was_inside = _was_inside or inside
-	var below_ground := t > 0.1 and pos.y < Game.terrain.get_height(pos.x, pos.z)
+	var below_ground := t > 0.1 and pos.y < Game.height_at(pos)
 	if t >= 1.0 or below_ground or _hits_structure(pos):
 		_explode(pos)
 

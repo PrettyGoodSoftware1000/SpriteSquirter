@@ -706,8 +706,8 @@ buildings: in the game, villagers build everything.
 | Erase | Hold to remove trees, rocks, start locations and caves inside the brush |
 | Cut cliff | Click on low ground and drag into a hill: it is sliced down to that height, leaving a sheer cliff nobody can climb |
 | Gooblin path | Draw from a gooblin cave to a start location (or back): raiders from that cave loosely follow it. Several paths can join the same two; each has its own colour, shown only while this brush is picked. Right-click (or Shift+click) removes one |
-| Place island | Click to put down a floating island the size of the outline: **Diameter** typed or Ctrl + mouse wheel (at first a small island's, 174 m). **Generate hills** makes it hilly like a random island (off: a low, almost flat meadow); **Generate trees** and **Generate rocks** put woods and boulder fields on it. Land already there stays. (For now every island sits at the same level; islands higher or lower, even over another, come next: `docs/ISLANDS_PLAN.md`) |
-| Place mini island | Click to put down a small floating island with a plain grass top, its ghost showing where: **Diameter** (6–80 m) typed or Ctrl + wheel, **Height** typed, or hold Shift, press the mouse and drag up or down (it is put down when you let go). Plant trees and rocks on it with those tools (Erase over it clears it); right-click one to remove it with all on it. For now its trees and rocks are only to look at |
+| Place island | Click to put down a floating island the size of the outline: **Diameter** typed or Ctrl + mouse wheel (at first a small island's, 174 m). **Generate hills** makes it hilly like a random island (off: a low, almost flat meadow); **Generate trees** and **Generate rocks** put woods and boulder fields on it. Land already there stays. The first island sits at the standard level; after it, **Height** (above or below the first, typed, or hold Shift, press the mouse and drag up or down: it is put down when you let go) puts an island higher or lower, even hanging over another. Its outline shows at that height, with a fainter one on the land under it; it turns red when the island would come within 8 m of the land above or below it there, and such an island is not put down. All the tools work on whichever island is under the pointer |
+| Place mini island | Click to put down a small floating island with a plain grass top, its ghost showing where: **Diameter** (6–80 m) typed or Ctrl + wheel, **Height** typed, or hold Shift, press the mouse and drag up or down (it is put down when you let go). Plant trees and rocks on it with those tools (Erase over it clears it); right-click one to remove it with all on it. The raven can fly up to one, land and walk about on it; its trees and rocks are only to look at |
 
 **Ctrl+Z** undoes the last change (each click or stroke is one change).
 Pick the map's **colour palette** in the editor panel: the map is played
@@ -718,6 +718,12 @@ Every island has a deep underside of layered rock hanging under it
 under the grass, layers of rock each standing out a little, ridges
 running down, stalactites, and a few long points (`world/island_rock.gd`).
 The small islands floating round a random island are mini islands too.
+
+Islands at other heights (0.79) are grounds of their own: people,
+gooblins and walking creatures stay on the island they are on (bridges
+between islands come next: `docs/ISLANDS_PLAN.md`), villages can be
+founded up there from a start location put on it, and the raven flies
+between islands and mini islands and lands on them.
 
 Water flows: lower the ground next to a river or lake and the water runs
 in, and wherever water reaches the edge of the island it pours over as a
@@ -945,7 +951,8 @@ NeutralVillages/           The owner's build orders for neutral villages (Neutra
   ui/cost_bolts.gd         The red lightning round a spell's cost while Overcast can cast it
   ui/cooldown_fill.gd      The band that rises over a spell's square while it cools down
   editor/editor_mode.gd    The map editor's tools and saving
-  world/terrain.gd         Island heightmap (any map size), land mask and rock skirt, water
+  world/terrain.gd         Island heightmap (any map size), land mask and rock skirt, water; an island at another height is a Terrain of its own
+  world/ground.gd          What every ground answers (heights, water, land): the Terrain, upper islands and mini islands
                            layer that flows and pours off the edge, paint layers, sculpting
   world/grass.gd           Instanced grass with distance-based detail
   world/atmosphere.gd      Sun, sky, haze and the weather moods

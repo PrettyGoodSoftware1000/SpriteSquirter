@@ -608,7 +608,7 @@ func seed_spot() -> Variant:
 	var village := Game.village
 	if not is_instance_valid(village) or not village.founded:
 		return null
-	var terrain := Game.terrain
+	var terrain := Game.terrain_at(village.center + Vector3.UP)
 	var reach := village.influence() * 0.5
 	for attempt in 24:
 		var a := randf() * TAU
@@ -666,7 +666,7 @@ func seeded() -> void:
 
 ## A short walk to somewhere near home. (This is not exploring.)
 func _wander() -> void:
-	var terrain := Game.terrain
+	var terrain := creature._ground()
 	var reach := 10.0 + 14.0 * creature.size
 	for attempt in 8:
 		var a := randf() * TAU
@@ -681,7 +681,7 @@ func _wander() -> void:
 ## the map away from where it was sent, and then back. False if it found
 ## nowhere to go.
 func _explore() -> bool:
-	var terrain := Game.terrain
+	var terrain := creature._ground()
 	var least := Balance.num("explore_least")
 	var most := maxf(Terrain.SIZE * 0.5, least + 1.0)
 	for attempt in 16:
@@ -844,7 +844,7 @@ func _nearest_in(nodes: Array, most: float, least := 0.0) -> Node3D:
 ## Somewhere on dry land 15 to 30 m from the creature, with nothing in
 ## particular there.
 func _empty_spot() -> Vector3:
-	var terrain := Game.terrain
+	var terrain := creature._ground()
 	for attempt in 8:
 		var a := randf() * TAU
 		var p := creature.global_position + Vector3(cos(a), 0.0, sin(a)) * randf_range(15.0, 30.0)

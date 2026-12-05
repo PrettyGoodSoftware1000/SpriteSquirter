@@ -15,7 +15,7 @@ signal name_changed(text: String)
 signal expand_requested
 signal palette_selected(index: int)
 
-const HELP := "WASD pan   Q/E rotate   Wheel zoom   Middle-drag tilt   1-9, 0 tools   Ctrl+wheel brush or island size   Shift+drag mini island height   R turn cave   Ctrl+S save"
+const HELP := "WASD pan   Q/E rotate   Wheel zoom   Middle-drag tilt   1-9, 0 tools   Ctrl+wheel brush or island size   Shift+drag island height   R turn cave   Ctrl+S save"
 
 var _name_edit: LineEdit
 var _size_label: Label
@@ -246,11 +246,13 @@ func _check(text: String, tip: String) -> CheckBox:
 
 ## Shows the island options for `tool` ("island", "mini" or "" for none),
 ## with the diameter (`lo`..`hi`) and height.
-func show_island_options(tool: String, diameter: float, lo: float, hi: float, height: float) -> void:
+## `with_height` shows the height for an island too (once there is land:
+## the first island goes at the standard level).
+func show_island_options(tool: String, diameter: float, lo: float, hi: float, height: float, with_height := false) -> void:
 	_island_box.visible = tool != ""
 	_brush.visible = tool == ""
 	_island_checks.visible = tool == "island"
-	_height_row.visible = tool == "mini"
+	_height_row.visible = tool == "mini" or (tool == "island" and with_height)
 	# (Quietly: a new range would otherwise clamp the value and report it as typed.)
 	_diameter.set_block_signals(true)
 	_diameter.min_value = lo
@@ -266,6 +268,10 @@ func set_island_diameter(diameter: float) -> void:
 
 func set_island_height(height: float) -> void:
 	_height.set_value_no_signal(height)
+
+
+func island_height_visible() -> bool:
+	return _height_row.visible
 
 
 func _heading(text: String) -> Label:

@@ -50,7 +50,7 @@ func _process(delta: float) -> void:
 func _build(center: Vector3, radius: float) -> void:
 	_built_radius = radius
 	_built_center = center
-	var terrain := Game.terrain
+	var terrain := Game.terrain_at(center + Vector3.UP)
 	var mb := MeshBuilder.new()
 	var foot := Color(0.55, 0.85, 1.0, 0.42)
 	var top := Color(0.55, 0.85, 1.0, 0.0)

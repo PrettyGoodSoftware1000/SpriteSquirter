@@ -1,13 +1,13 @@
 class_name SkyIsland
-extends Node3D
+extends Ground
 ## A mini island floating in the sky (0.78): a grassy top over the rock of
 ## an island (IslandRock). Random worlds scatter some round the island;
 ## in the map editor they are put down with the Place mini island tool,
 ## any size and at any height, and trees and rocks can be planted on them.
 ##
 ## Its top is a gentle dome of grass; top_height() says how high it is at a
-## point, so a creature that flies there (the raven) can one day land and
-## walk on it (see docs/ISLANDS_PLAN.md). It is kept in a map as
+## point. It is a Ground (0.79): a creature that flies there (the raven)
+## lands and walks on it (Game.ground_at() finds it under its feet). It is kept in a map as
 ## to_data(): {"pos": Vector3 (the middle of its top), "diameter", "seed"}.
 
 const MIN_DIAMETER := 6.0
@@ -20,6 +20,8 @@ var diameter := DEFAULT_DIAMETER
 var seed_value := 0
 ## How many ghost trees stand on it for decoration (a random world's).
 var decor_trees := 0
+## The editor's preview: not a ground to stand on.
+var ghost := false
 var _edge := FastNoiseLite.new()
 
 
@@ -38,6 +40,16 @@ func to_data() -> Dictionary:
 	if decor_trees > 0:
 		out["decor_trees"] = decor_trees
 	return out
+
+
+func _enter_tree() -> void:
+	base_level = position.y
+	if not ghost and not Game.sky_grounds.has(self):
+		Game.sky_grounds.append(self)
+
+
+func _exit_tree() -> void:
+	Game.sky_grounds.erase(self)
 
 
 func _ready() -> void:
@@ -60,6 +72,25 @@ func top_height(x: float, z: float) -> float:
 		return -INF
 	var t := p.length() / r
 	return global_position.y + diameter * DOME * (1.0 - t * t)
+
+
+func get_height(x: float, z: float) -> float:
+	var top := top_height(x, z)
+	return top if top > -INF else global_position.y + Terrain.VOID_HEIGHT
+
+
+func has_land(x: float, z: float) -> bool:
+	return top_height(x, z) > -INF
+
+
+## On its top, a metre in from the edge (or the middle of a very small one).
+func is_inside(x: float, z: float) -> bool:
+	var p := Vector2(x - global_position.x, z - global_position.z)
+	return p.length() <= maxf(edge_radius(p.angle()) - 1.0, 0.5)
+
+
+func raycast(origin: Vector3, dir: Vector3, _max_dist := 4000.0) -> Variant:
+	return ray_hit(origin, dir)
 
 
 ## Where the ray from `from` along `dir` meets its top, or null.

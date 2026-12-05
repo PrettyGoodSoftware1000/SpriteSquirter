@@ -2727,6 +2727,43 @@ func _run() -> void:
 		_check(game.terrain._land(72, 72) and flat_top < 4.0 and get_tree().get_nodes_in_group("trees").size() == trees_one
 			and get_tree().get_nodes_in_group("rocks").size() == rocks_one and game.terrain._underside != null,
 			"without hills, trees or rocks it is a bare meadow (up to %.1f m), and the islands get their rocky undersides" % flat_top)
+		# 3b. Islands at other heights (0.79): one 40 m up hangs over the first
+		# as a ground of its own; one too close over land is refused.
+		blank_ed._set_tool(EditorMode.Tool.ISLAND)
+		_check(blank_ed.hud.island_height_visible(), "once there is land, Place island has a height")
+		blank_ed.hud.island_hills.button_pressed = true
+		blank_ed.hud.island_trees.button_pressed = true
+		blank_ed._set_island_size(90.0)
+		blank_ed.island_height = 3.0
+		blank_ed._place_island(Vector3(10, 5.4, 0))
+		_check(game.grounds.size() == 1, "an island too close over another is refused")
+		blank_ed.island_height = 40.0
+		blank_ed._begin_undo()
+		blank_ed._place_island(Vector3(10, 42.4, 0))
+		var upper: Terrain = game.grounds[1] if game.grounds.size() > 1 else null
+		await _wait(0.3)
+		_check(upper != null and upper.island.count(1) > 3000 and is_equal_approx(upper.base_level, 40.0) and game.ground_at(Vector3(10, 100, 0)) == upper
+			and game.ground_at(Vector3(10, 20, 0)) == game.terrain and upper.get_height(10, 0) > 41.0 and game.terrain.get_height(10, 0) < 30.0,
+			"an island 40 m up is a ground of its own, hanging over the first (%d samples of land)" % (upper.island.count(1) if upper != null else 0))
+		var up_trees := 0
+		for node in get_tree().get_nodes_in_group("trees"):
+			if (node as Node3D).global_position.y > 40.0:
+				up_trees += 1
+		var hit_up: Variant = upper.raycast(Vector3(10, 200, 0), Vector3.DOWN) if upper != null else null
+		var hit_down: Variant = game.terrain.raycast(Vector3(10, 200, 0), Vector3.DOWN)
+		_check(up_trees > 5 and hit_up != null and (hit_up as Vector3).y > 41.0 and hit_down != null and (hit_down as Vector3).y < 30.0,
+			"its trees stand on it (%d), and each ground is found from above" % up_trees)
+		var stacked := blank_ed.map_data()
+		_check((stacked.grounds as Array).size() == 1 and is_equal_approx(float((stacked.grounds as Array)[0].base_level), 40.0) and (stacked.trees as Array)[0].size() == 5,
+			"the map keeps the upper island, and every tree's height")
+		blank_ed.undo()
+		await get_tree().process_frame
+		up_trees = 0
+		for node in get_tree().get_nodes_in_group("trees"):
+			if (node as Node3D).global_position.y > 40.0:
+				up_trees += 1
+		_check(game.grounds.size() == 1 and up_trees == 0 and get_tree().get_nodes_in_group("trees").size() == trees_one,
+			"undo takes the upper island away again")
 		blank_ed._set_tool(EditorMode.Tool.MINI)
 		blank_ed._set_island_size(20.0)
 		blank_ed._place_mini(Vector3(-70, 30, 80))
@@ -2848,6 +2885,11 @@ func _run() -> void:
 		editor._sky_hit = test_mini
 		for k in 30:
 			editor._plant_sky_tree(Vector3(0, 41, -70))
+		# And an island 45 m up (0.79).
+		editor._set_tool(EditorMode.Tool.ISLAND)
+		editor.island_height = 45.0
+		editor._set_island_size(60.0)
+		editor._place_island(Vector3(-50, 47.4, 50))
 		editor._map_name = TEST_MAP
 		path = editor._save()
 		_check(path != "" and FileAccess.file_exists(path), "map saved (%s)" % path)
@@ -2856,6 +2898,7 @@ func _run() -> void:
 		_check((data.starts as PackedVector2Array).size() == placed, "starts saved")
 		_check((data.sky_islands as Array).size() == get_tree().get_nodes_in_group("sky_islands").size() and (data.sky_trees as Array).size() > 0,
 			"its mini islands are saved, with the tree on one")
+		_check((data.get("grounds", []) as Array).size() == 1, "and its island 45 m up")
 		var listed := MapData.list_maps().filter(func(m: Dictionary) -> bool: return m.path == path)
 		_check(listed.size() == 1, "map is listed in the menu")
 
@@ -2871,6 +2914,15 @@ func _run() -> void:
 		_check(get_tree().get_nodes_in_group("sky_islands").size() == (data.sky_islands as Array).size()
 			and get_tree().get_nodes_in_group("sky_trees").size() == (data.sky_trees as Array).size(),
 			"the map's own mini islands are there, with their trees (%d)" % (data.sky_islands as Array).size())
+		# The island up in the air (0.79): its own ground, trees on it, and
+		# someone put there walks about on it and stays up there.
+		var high: Terrain = game.grounds[1] if game.grounds.size() == 2 else null
+		var high_trees := 0
+		for node in get_tree().get_nodes_in_group("trees"):
+			if (node as Node3D).global_position.y > 45.0:
+				high_trees += 1
+		_check(high != null and is_equal_approx(high.base_level, 45.0) and high._land(-50, 50) and high_trees > 0,
+			"the island 45 m up is there, with its trees (%d)" % high_trees)
 		_check(get_tree().get_nodes_in_group("goblins").size() > 0 == (data.caves.size() > 0), "goblins live in the caves")
 		var s0: Vector2 = play._info.starts[0]
 		play._found(Vector3(s0.x, game.terrain.get_height(s0.x, s0.y), s0.y), 0)
@@ -2900,6 +2952,15 @@ func _run() -> void:
 			"and no path leads them to a fallen cave")
 		await _wait(3.0)
 		_check(get_tree().get_nodes_in_group("start_markers").is_empty(), "banners removed after choosing")
+		if high != null:
+			var climber := WorldPopulator.spawn_villager(game.world_root, high, Vector3(-50, 50, 50), 10.0, false, false)
+			var start_at := climber.global_position
+			var grid_up := game.path_grid(high)
+			await _wait(8.0)
+			_check(is_instance_valid(climber) and climber.global_position.y > 45.5 and game.terrain_at(climber.global_position) == high
+				and grid_up != game.path_grid() and grid_up.terrain == high,
+				"someone on the island up there stays on it (%.1f m up, %.1f m from where they began), with its own way-finding" % [
+					climber.global_position.y if is_instance_valid(climber) else 0.0, climber.global_position.distance_to(start_at) if is_instance_valid(climber) else 0.0])
 
 	if _runs("5"):
 		_section("5")
@@ -3053,6 +3114,36 @@ func _run() -> void:
 		_check(raven.stamina < raven.max_stamina, "flying uses stamina (%.0f left)" % raven.stamina)
 		up = raven.global_position.y - game.terrain.get_height(raven.global_position.x, raven.global_position.z)
 		_check(not raven.flying and up < 0.5 and Vector2(raven.global_position.x - flight_to.x, raven.global_position.z - flight_to.z).length() < 3.0, "the raven lands where it was sent")
+		# 0.79: it flies up to a mini island, lands and walks on it, and flies down again.
+		raven.stamina = raven.max_stamina
+		var inward := Vector3(-raven.global_position.x, 0, -raven.global_position.z).normalized()
+		var perch := SkyIsland.create({"pos": raven.global_position + inward * 32.0 + Vector3(0, 20, 0), "diameter": 30.0, "seed": 3})
+		game.world_root.add_child(perch)
+		var perch_top := perch.global_position + Vector3(0, 30.0 * SkyIsland.DOME, 0)
+		raven.move_to(perch_top)
+		for k in 30:
+			await _wait(1.0)
+			if not raven.flying and not raven.has_target:
+				break
+		var rp := raven.global_position
+		_check(not raven.flying and game.ground_at(rp) == perch and absf(rp.y - perch.top_height(rp.x, rp.z)) < 0.6,
+			"the raven flies up to a mini island and lands on it (%.1f m up)" % (rp.y - game.terrain.get_height(rp.x, rp.z)))
+		var stroll := perch_top + Vector3(6.0, 0, 0)
+		raven.move_to(stroll)
+		await _wait(6.0)
+		rp = raven.global_position
+		_check(not raven.flying and game.ground_at(rp) == perch and Vector2(rp.x - stroll.x, rp.z - stroll.z).length() < 3.0,
+			"and walks about on it")
+		raven.stamina = raven.max_stamina
+		raven.move_to(flight_to)
+		for k in 30:
+			await _wait(1.0)
+			if not raven.flying and not raven.has_target:
+				break
+		rp = raven.global_position
+		_check(not raven.flying and game.ground_at(rp) == game.terrain and absf(rp.y - game.terrain.get_height(rp.x, rp.z)) < 0.6,
+			"then flies back down to the island")
+		perch.queue_free()
 		# When it runs from a battle, it flies.
 		var scare := play.raids.spawn_at(get_tree().get_nodes_in_group("caves")[0] as Node3D)
 		scare.set_process(false)

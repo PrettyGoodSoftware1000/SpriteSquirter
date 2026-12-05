@@ -449,7 +449,6 @@ func start_building(kind := "") -> ConstructionSite:
 		if junk < cost:
 			return null
 	var footprint := 3.4
-	var terrain := Game.terrain
 	# (0.73: further and further out, up to about 250 m, when nearer is blocked.)
 	for attempt in 260:
 		var cave := caves[randi() % caves.size()]
@@ -461,7 +460,8 @@ func start_building(kind := "") -> ConstructionSite:
 			continue
 		# The goblins must be able to walk to it from their cave (round the
 		# grey rock slopes).
-		var way := Game.path_grid().find(cave.global_position, p, true)
+		var terrain := Game.terrain_at(cave.global_position + Vector3.UP)
+		var way := Game.path_grid(terrain).find(cave.global_position, p, true)
 		if way.is_empty() or Vector2(way[way.size() - 1].x - p.x, way[way.size() - 1].z - p.z).length() > 4.0:
 			continue
 		var h := terrain.average_height(p, footprint)
@@ -519,14 +519,14 @@ func _fill_hut(hut: Node3D) -> void:
 		ogre.home_radius = 6.0
 		Game.world_root.add_child(ogre)
 		var door := hut.global_position + front * 5.0
-		ogre.global_position = Vector3(door.x, Game.terrain.get_height(door.x, door.z), door.z)
+		ogre.global_position = Game.on_ground(door + Vector3.UP)
 		ogre.rotation.y = a
 		living.append(ogre)
 	hut.set_meta("ogres", living)
 
 
 func _site_ok(p: Vector3, footprint: float) -> bool:
-	var terrain := Game.terrain
+	var terrain := Game.terrain_at(p + Vector3.UP)
 	if not terrain.is_inside(p.x, p.z) or not terrain.is_dry(p.x, p.z) or terrain.get_normal(p.x, p.z).y < 0.9:
 		return false
 	# Well clear of the player's village (and of the creature that guards it),
@@ -613,9 +613,9 @@ func _manage_builders() -> void:
 func spawn_at(cave: Node3D) -> Villager:
 	var facing: float = cave.get_meta("facing", 0.0)
 	var front := Vector3(sin(facing), 0.0, cos(facing))
-	var g := WorldPopulator.spawn_villager(Game.world_root, Game.terrain, cave.global_position + front * 10.0, 9.0, true)
+	var g := WorldPopulator.spawn_villager(Game.world_root, Game.terrain_at(cave.global_position + Vector3.UP), cave.global_position + front * 10.0, 9.0, true)
 	var mouth := cave.global_position + front * randf_range(2.0, 4.0)
-	g.global_position = Vector3(mouth.x, Game.terrain.get_height(mouth.x, mouth.z), mouth.z)
+	g.global_position = Game.on_ground(mouth + Vector3.UP)
 	if randf() < Balance.num("goblin_archer_chance"):
 		g.become_goblin_archer()
 	if raiding:

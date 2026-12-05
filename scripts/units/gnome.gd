@@ -31,7 +31,7 @@ var _arm: Node3D
 ## Sends the gnomes to `target` (a building under construction). Returns them.
 static func summon(target: ConstructionSite) -> Array[Gnome]:
 	var out: Array[Gnome] = []
-	var terrain := Game.terrain
+	var terrain := Game.terrain_at(target.global_position + Vector3.UP)
 	var count := roundi(Balance.num("gnome_count"))
 	var start_angle := randf() * TAU
 	for k in count:
@@ -76,7 +76,7 @@ func _process(delta: float) -> void:
 		_vanish()
 		return
 	_phase += delta
-	var terrain := Game.terrain
+	var terrain := Game.terrain_at(global_position + Vector3.UP)
 	match state:
 		State.RUN:
 			var to := _spot - global_position

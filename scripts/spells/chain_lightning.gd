@@ -34,7 +34,7 @@ static func cast(pos: Vector3, friendly := 1.0) -> int:
 	var left: Array[Node3D] = []
 	for node in tree.get_nodes_in_group("villagers") + tree.get_nodes_in_group("bats") + tree.get_nodes_in_group("balrogs"):
 		left.append(node as Node3D)
-	var ground := Vector3(pos.x, Game.terrain.surface_height(pos.x, pos.z), pos.z)
+	var ground := Vector3(pos.x, Game.terrain_at(pos + Vector3.UP).surface_height(pos.x, pos.z), pos.z)
 	var from := ground
 	var chain: Array[Array] = []
 	last_struck.clear()

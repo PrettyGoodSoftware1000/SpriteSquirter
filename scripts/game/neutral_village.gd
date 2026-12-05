@@ -82,7 +82,7 @@ func _ready() -> void:
 
 ## Everyone born there does not worship the creature.
 func spawn_person(at: Vector3, radius: float, child := false, fey := false) -> Villager:
-	return WorldPopulator.spawn_villager(Game.world_root, Game.terrain, at, radius, false, false, child, fey, self)
+	return WorldPopulator.spawn_villager(Game.world_root, Game.terrain_at(at + Vector3.UP), at, radius, false, false, child, fey, self)
 
 
 func join(v: Villager) -> void:
@@ -243,7 +243,7 @@ func _put_up(kind: String) -> bool:
 		return false
 	var p: Vector3 = spot
 	spend(info.cost)
-	var terrain := Game.terrain
+	var terrain := Game.terrain_at(center + Vector3.UP)
 	var h := maxf(terrain.average_height(p, footprint), Terrain.WATER_LEVEL + 0.5)
 	terrain.apply_brush(Vector3(p.x, h, p.z), footprint + 3.0, Terrain.Brush.FLATTEN, 1.0, h, footprint / (footprint + 3.0))
 	_clear_trees(p, footprint + 1.5)
@@ -280,7 +280,7 @@ func _lay_out_field() -> bool:
 		var field := CropField.new()
 		field.setup(field_size)
 		field.set_meta("village", self)
-		field.position = Vector3(c.x, Game.terrain.get_height(c.x, c.z), c.z)
+		field.position = Vector3(c.x, Game.terrain_at(center + Vector3.UP).get_height(c.x, c.z), c.z)
 		field.rotation.y = yaw
 		Game.world_root.add_child(field)
 		return true
@@ -288,7 +288,7 @@ func _lay_out_field() -> bool:
 
 
 func _field_fits(c: Vector3, field_size: Vector2, yaw: float) -> bool:
-	var terrain := Game.terrain
+	var terrain := Game.terrain_at(center + Vector3.UP)
 	var points := CropField.rect_corners(c, field_size, yaw)
 	points.append(c)
 	for k in 4:
@@ -315,7 +315,7 @@ func _field_fits(c: Vector3, field_size: Vector2, yaw: float) -> bool:
 ## Somewhere free in the village for a building `footprint` metres across,
 ## or null.
 func _free_spot(footprint: float) -> Variant:
-	var terrain := Game.terrain
+	var terrain := Game.terrain_at(center + Vector3.UP)
 	var reach := influence() * 0.8
 	for attempt in 80:
 		var a := _rng.randf() * TAU
@@ -526,6 +526,6 @@ func _fall_to_goblins() -> void:
 		(node as Node).queue_free()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = _rng.randi()
-	var cave := WorldPopulator.place_cave(Game.world_root, Game.terrain, Vector2(center.x, center.z), rng.randf() * TAU, rng, false, false)
+	var cave := WorldPopulator.place_cave(Game.world_root, Game.terrain_at(center + Vector3.UP), Vector2(center.x, center.z), rng.randf() * TAU, rng, false, false)
 	wiped_out.emit(self, cave)
 	queue_free()

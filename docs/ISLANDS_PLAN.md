@@ -34,7 +34,43 @@ bridges no steeper than 45 degrees. The owner's answers:
   stage 2. Maps keep `sky_islands`, `sky_trees`, `sky_rocks` (MapData);
   saved games too. Random worlds' decorative islands are SkyIslands now.
 
-## Stage 2: islands at any height, stacked
+## Stage 2 (0.79): done
+
+- **Grounds.** `Ground` (`world/ground.gd`) is what every ground answers:
+  heights, normals, water, land, a ray. The base `Terrain` is one; an
+  island at another height is an *upper ground*: a `Terrain` of its own
+  over the same map square, lifted to its `base_level` (`Game.add_ground()`;
+  islands at the same height share one). Its heights and water are kept
+  relative to its level, so it is built exactly like the base (chunks,
+  skirt, underside, falls); every query and brush takes world heights. It
+  has its own copies of the ground, grass and water materials
+  (`Art.ground_copy()`, shaders' `base_level`), collision only where it has
+  land (per chunk), and its own `PathGrid` (`Game.path_grid(ground)`).
+  Grass is only drawn on chunks with land (every ground).
+- **Mini islands** (`SkyIsland`) are Grounds too, for flyers.
+- **Finding the ground.** `Game.ground_at(p)`: the ground whose surface is
+  highest at p while no more than `GROUND_REACH` (2.5 m) above it; units ask
+  the ground under their feet (`Villager._ground()`, `Creature._ground()`),
+  falling and thrown things land on whatever is under them.
+  `Game.terrain_at()` passes mini islands over; `Game.top_ground_at()` is
+  the highest (the camera, bats). `Game.pick_ground()` picks the nearest
+  land on any ground and says which (`Game.picked_ground`).
+- **Editor.** Place island has a Height once there is land (typed, or
+  Shift + drag, put down on letting go); its outline shows at that height
+  with a fainter one on the land below, red if it would come within
+  `EditorMode.MIN_ISLAND_GAP` (8 m) of land above or below. Every tool
+  works on the ground under the pointer. Undo covers all grounds.
+- **Maps and saved games** keep `grounds` (each an upper ground's
+  `export_map()` with its `base_level`) and the height of every tree, rock,
+  cave and start (`start_heights`); older maps load as before.
+- **The raven** flies between grounds: over open sky (inside the map
+  square) at its height, climbing over higher islands, landing on the
+  ground of the place it was sent (an upper island or a mini island), and
+  turning back to where it took off if tired over open sky.
+- Without bridges, walkers (villagers, gooblins, walking creatures) stay on
+  their own ground: a village founded up there lives up there.
+
+## Stage 2 plan (as it was)
 
 The game reads ground height in one heightmap (`Terrain.get_height(x, z)`,
 about 90 call sites in 26 files) and finds ways on one 2D grid (`PathGrid`).

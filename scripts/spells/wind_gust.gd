@@ -64,7 +64,7 @@ static func camera_dir() -> Vector3:
 static func cast_on_raven(raven: Creature) -> int:
 	var dir := Vector3(sin(raven.heading), 0.0, cos(raven.heading))
 	var p := raven.global_position
-	var hit := cast(Vector3(p.x, Game.terrain.get_height(p.x, p.z), p.z), dir)
+	var hit := cast(Game.on_ground(p + Vector3.UP), dir)
 	raven.ride_gust(dir)
 	return hit
 
@@ -116,4 +116,4 @@ static func burst(from: Vector3, dir: Vector3, reach: float, half: float) -> voi
 	fx.finished.connect(fx.queue_free)
 	for k in 3:
 		var p := from + dir * (3.0 + k * reach / 3.0)
-		Game.effects.spawn_dust(Vector3(p.x, Game.terrain.get_height(p.x, p.z), p.z), 0.8 + 0.3 * k + half * 0.05)
+		Game.effects.spawn_dust(Game.on_ground(p + Vector3.UP), 0.8 + 0.3 * k + half * 0.05)

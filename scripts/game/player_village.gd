@@ -236,7 +236,7 @@ func found(pos: Vector3, site := -1) -> void:
 				v.home_radius = HOME_RADIUS
 	_raise_first_storehouse()
 	if people().is_empty():
-		Game.terrain.add_bare(center, 9.0, 0.7)
+		Game.terrain_at(center + Vector3.UP).add_bare(center, 9.0, 0.7)
 		for k in start_people():
 			spawn_person(center, 6.0)
 		for v in people():
@@ -265,13 +265,13 @@ func start_people() -> int:
 
 ## One of the village's own people (a newborn if `child`), near `at`.
 func spawn_person(at: Vector3, radius: float, child := false, fey := false) -> Villager:
-	return WorldPopulator.spawn_villager(Game.world_root, Game.terrain, at, radius, false, true, child, fey)
+	return WorldPopulator.spawn_villager(Game.world_root, Game.terrain_at(at + Vector3.UP), at, radius, false, true, child, fey)
 
 
 ## The village's first Storehouse is free and stands on the start location
 ## (or as close to it as the buildings already there allow).
 func _raise_first_storehouse() -> void:
-	var terrain := Game.terrain
+	var terrain := Game.terrain_at(center + Vector3.UP)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = Game.world_seed + 7
 	var store := BuildingFactory.create(BuildingCatalog.kind_for_role("store", "store"), rng)
@@ -1182,7 +1182,7 @@ func _plan_planting(delta: float) -> void:
 ## rocks, buildings and fields, and within reach of the village. Null if
 ## nowhere is found.
 func _sapling_spot(near: Vector3) -> Variant:
-	var terrain := Game.terrain
+	var terrain := Game.terrain_at(near + Vector3.UP)
 	var tree := get_tree()
 	for attempt in 12:
 		var a := randf() * TAU

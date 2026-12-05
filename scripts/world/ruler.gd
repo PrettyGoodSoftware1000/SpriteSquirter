@@ -39,7 +39,7 @@ func _ready() -> void:
 ## Draws the line from `a` to `b` (points on the ground).
 func show_line(a: Vector3, b: Vector3) -> void:
 	visible = true
-	var terrain := Game.terrain
+	var terrain := Game.terrain_at(a + Vector3.UP)
 	var flat := Vector2(b.x - a.x, b.z - a.z).length()
 	var steps := clampi(ceili(flat / 1.5), 1, 200)
 	var points := PackedVector3Array()

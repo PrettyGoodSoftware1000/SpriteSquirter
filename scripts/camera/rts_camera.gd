@@ -132,4 +132,5 @@ func _update_camera(_delta: float) -> void:
 func _ground(p: Vector3) -> float:
 	if Game.terrain == null:
 		return 0.0
-	return Game.terrain.surface_height(p.x, p.z)
+	# (Over stacked islands, the top one, 0.79.)
+	return Game.top_ground_at(p.x, p.z, false).surface_height(p.x, p.z)

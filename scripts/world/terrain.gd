@@ -1,5 +1,5 @@
 class_name Terrain
-extends Node3D
+extends Ground
 ## Editable heightmap terrain, shaped as an island floating in the sky.
 ##
 ## Heights live in one flat array of (SIZE + 1)^2 samples spaced 1 m apart and
@@ -26,6 +26,14 @@ extends Node3D
 ## The map size is chosen per world: call Terrain.configure() before the
 ## terrain (and anything that reads its size) is added to the tree. A world
 ## comes either from a seed (generate) or from a saved map (load_map).
+##
+## Upper grounds (0.79): an island at another height than the first is a
+## Terrain of its own over the same map square, lifted to `base_level`
+## (Game.add_ground()). Its heights, water and sea level are kept relative
+## to that level, so it is built exactly like the base; every query and
+## brush takes and gives world heights. It has its own copies of the ground,
+## grass and water materials (bound to its own textures) and collision only
+## where it has land.
 
 signal changed(center: Vector3, radius: float)
 
@@ -113,9 +121,29 @@ var _extras_timer := 0.0
 var _edge_noise := FastNoiseLite.new()
 var _underside: MeshInstance3D
 var _falls: Node3D
+## True for an upper ground (see the class notes); set before it is added.
+var upper := false
+## An upper ground's route finder (Game.path_grid()).
+var paths: PathGrid
+var _mat_terrain: ShaderMaterial
+var _mat_water: ShaderMaterial
+var _mat_grass: ShaderMaterial
+var _body: StaticBody3D
+var _chunk_shapes: Array[CollisionShape3D] = []
 
 
 func _ready() -> void:
+	position.y = base_level
+	if upper:
+		_mat_terrain = Art.ground_copy("terrain", self)
+		_mat_water = Art.ground_copy("water", self)
+		_mat_grass = Art.ground_copy("grass", self)
+		for m in [_mat_terrain, _mat_water]:
+			m.set_shader_parameter("base_level", base_level)
+	else:
+		_mat_terrain = Art.terrain()
+		_mat_water = Art.water()
+		_mat_grass = Art.grass()
 	for cz in CHUNKS:
 		for cx in CHUNKS:
 			var mi := MeshInstance3D.new()
@@ -124,20 +152,35 @@ func _ready() -> void:
 			_chunks.append(mi)
 			var wi := MeshInstance3D.new()
 			wi.name = "Water_%d_%d" % [cx, cz]
-			wi.material_override = Art.water()
+			wi.material_override = _mat_water
 			wi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(wi)
 			_water_chunks.append(wi)
 	grass = Grass.new()
+	grass.material = _mat_grass
 	add_child(grass)
-	var body := StaticBody3D.new()
-	body.name = "Collision"
-	body.collision_layer = 1
-	body.collision_mask = 0
-	var cs := CollisionShape3D.new()
-	cs.shape = _shape
-	body.add_child(cs)
-	add_child(body)
+	_body = StaticBody3D.new()
+	_body.name = "Collision"
+	_body.collision_layer = 1
+	_body.collision_mask = 0
+	add_child(_body)
+	if upper:
+		# Collision only where there is land (per chunk, see _build_chunk()):
+		# a heightmap would put a floor under the island.
+		for idx in CHUNKS * CHUNKS:
+			var ccs := CollisionShape3D.new()
+			ccs.disabled = true
+			_body.add_child(ccs)
+			_chunk_shapes.append(ccs)
+	else:
+		var cs := CollisionShape3D.new()
+		cs.shape = _shape
+		_body.add_child(cs)
+
+
+func _exit_tree() -> void:
+	if upper:
+		Art.forget_ground_copies(self)
 
 
 func _process(delta: float) -> void:
@@ -158,7 +201,8 @@ func _process(delta: float) -> void:
 		if _collision_timer <= 0.0:
 			_collision_timer = 0.2
 			_collision_dirty = false
-			_shape.map_data = heights
+			if not upper:
+				_shape.map_data = heights
 	if _height_tex_dirty:
 		_height_tex_dirty = false
 		_height_tex.update(_to_image(heights))
@@ -372,7 +416,7 @@ func load_map(data: Dictionary) -> void:
 
 ## The parts of the terrain a map file needs to rebuild it.
 func export_map() -> Dictionary:
-	return {"seed": world_seed, "size": SIZE, "heights": heights.duplicate(), "bare": bare.duplicate(),
+	return {"seed": world_seed, "size": SIZE, "base_level": base_level, "heights": heights.duplicate(), "bare": bare.duplicate(),
 		"rivers": rivers.duplicate(), "island": island.duplicate(), "water": water.duplicate(),
 		"sand": sand.duplicate(), "rock": rock.duplicate()}
 
@@ -423,11 +467,14 @@ func _finish() -> void:
 	_bare_tex = ImageTexture.create_from_image(_to_image(bare))
 	_ground_tex = ImageTexture.create_from_image(_ground_image())
 	_ground_tex_dirty = false
-	Art.bind_terrain(_height_tex, _scorch_tex, _bare_tex, _ground_tex, N)
-
-	_shape.map_width = N
-	_shape.map_depth = N
-	_shape.map_data = heights
+	if upper:
+		for m in [_mat_terrain, _mat_water, _mat_grass]:
+			Art.apply_terrain_textures(m, [_height_tex, _scorch_tex, _bare_tex, _ground_tex], N)
+	else:
+		Art.bind_terrain(_height_tex, _scorch_tex, _bare_tex, _ground_tex, N)
+		_shape.map_width = N
+		_shape.map_depth = N
+		_shape.map_data = heights
 	for idx in _chunks.size():
 		_dirty[idx] = true
 	_rebuild_dirty_chunks()
@@ -531,7 +578,7 @@ func _pick_village_sites(rng: RandomNumberGenerator) -> void:
 					break
 			if too_close:
 				continue
-			var h := get_height(p.x, p.y)
+			var h := _local_height(p.x, p.y)
 			if h < 1.0 or h > 14.0 or _relief(p, r) > max_relief:
 				continue
 			village_sites.append({"pos": p, "radius": r, "height": h})
@@ -540,11 +587,11 @@ func _pick_village_sites(rng: RandomNumberGenerator) -> void:
 
 
 func _relief(center: Vector2, radius: float) -> float:
-	var lo := get_height(center.x, center.y)
+	var lo := _local_height(center.x, center.y)
 	var hi := lo
 	for k in 12:
 		var a := TAU * k / 12.0
-		var h := get_height(center.x + cos(a) * radius, center.y + sin(a) * radius)
+		var h := _local_height(center.x + cos(a) * radius, center.y + sin(a) * radius)
 		lo = minf(lo, h)
 		hi = maxf(hi, h)
 	return hi - lo
@@ -644,6 +691,11 @@ func _refresh_ground(i0: int, j0: int, i1: int, j1: int) -> void:
 
 ## Height of the ground at world x/z, matching the rendered triangles.
 func get_height(x: float, z: float) -> float:
+	return _local_height(x, z) + base_level
+
+
+## Height above this ground's own level (base_level).
+func _local_height(x: float, z: float) -> float:
 	var fx := clampf(x + HALF, 0.0, SIZE - 0.001)
 	var fz := clampf(z + HALF, 0.0, SIZE - 0.001)
 	var i := int(fx)
@@ -659,25 +711,18 @@ func get_height(x: float, z: float) -> float:
 	return h11 + (h01 - h11) * (1.0 - tx) + (h10 - h11) * (1.0 - tz)
 
 
-func get_normal(x: float, z: float) -> Vector3:
-	var hl := get_height(x - 1.0, z)
-	var hr := get_height(x + 1.0, z)
-	var hd := get_height(x, z - 1.0)
-	var hu := get_height(x, z + 1.0)
-	return Vector3(hl - hr, 2.0, hd - hu).normalized()
-
-
-## True where the ground is a grey rock slope: steeper (rise for every
-## metre across) than Balance "cliff_grade". Nobody walks over these but the
-## squirrel (see Villager._is_cliff(), Creature._steep_towards(), PathGrid).
-func is_steep(x: float, z: float) -> bool:
-	var n := get_normal(x, z)
-	return n.y < 1.0 / sqrt(1.0 + pow(Balance.num("cliff_grade"), 2.0))
-
+## (get_normal() and is_steep() are Ground's: a grey rock slope is steeper,
+## rise for every metre across, than Balance "cliff_grade". Nobody walks
+## over these but the squirrel: Villager._is_cliff(), Creature._steep_towards(),
+## PathGrid.)
 
 ## True if the point is on the island, at least 2 m from the edge.
 func is_inside(x: float, z: float) -> bool:
 	return _land(x, z) and _land(x + 2.0, z) and _land(x - 2.0, z) and _land(x, z + 2.0) and _land(x, z - 2.0)
+
+
+func has_land(x: float, z: float) -> bool:
+	return _land(x, z)
 
 
 func _land(x: float, z: float) -> bool:
@@ -692,59 +737,48 @@ func _land(x: float, z: float) -> bool:
 func water_level_at(x: float, z: float) -> float:
 	var i := clampi(roundi(x + HALF), 0, SIZE)
 	var j := clampi(roundi(z + HALF), 0, SIZE)
-	return water[j * N + i]
+	var level := water[j * N + i]
+	return level if level == NO_WATER else level + base_level
 
 
-## How deep the water is at x/z (0 on dry land).
-func water_depth(x: float, z: float) -> float:
-	var level := water_level_at(x, z)
-	if level == NO_WATER:
-		return 0.0
-	return maxf(level - get_height(x, z), 0.0)
+## (water_depth(), is_dry(), surface_height() and average_height() are
+## Ground's.)
 
-
-## True on the island where it is not under water.
-func is_dry(x: float, z: float) -> bool:
-	return is_inside(x, z) and water_depth(x, z) < WET_DEPTH
-
-
-## The top of the ground or of the water, whichever is higher.
-func surface_height(x: float, z: float) -> float:
-	return maxf(get_height(x, z), water_level_at(x, z))
-
-
-func average_height(center: Vector3, radius: float) -> float:
-	var total := get_height(center.x, center.z)
-	var count := 1
-	for k in 16:
-		var a := TAU * k / 16.0
-		for r in [radius * 0.5, radius]:
-			total += get_height(center.x + cos(a) * r, center.z + sin(a) * r)
-			count += 1
-	return total / count
-
-
-## Marches a ray against the heightmap. Returns the hit point or null.
+## Marches a ray against the heightmap. Returns the hit point on the land
+## (coming down onto it from above; the void and the underside of the land
+## are passed through), or null.
 func raycast(origin: Vector3, dir: Vector3, max_dist := 4000.0) -> Variant:
+	var o := origin - Vector3(0.0, base_level, 0.0)
 	var t := 0.0
 	var prev_t := 0.0
+	var above := false
 	while t < max_dist:
-		var p := origin + dir * t
+		var p := o + dir * t
 		var step := 2.0
 		if absf(p.x) <= HALF and absf(p.z) <= HALF:
-			var gap := p.y - get_height(p.x, p.z)
+			var gap := p.y - _local_height(p.x, p.z)
 			if gap <= 0.0:
-				var a := prev_t
-				var b := t
-				for k in 14:
-					var m := (a + b) * 0.5
-					var q := origin + dir * m
-					if q.y <= get_height(q.x, q.z):
-						b = m
-					else:
-						a = m
-				return origin + dir * b
-			step = clampf(gap * 0.4, 0.25, 6.0)
+				if above:
+					var a := prev_t
+					var b := t
+					for k in 14:
+						var m := (a + b) * 0.5
+						var q := o + dir * m
+						if q.y <= _local_height(q.x, q.z):
+							b = m
+						else:
+							a = m
+					var hit := o + dir * b
+					# (Between land and the void the heights slope steeply down:
+					# that slope is not ground.)
+					if _local_height(hit.x, hit.z) > VOID_HEIGHT + 40.0:
+						return hit + Vector3(0.0, base_level, 0.0)
+				above = false
+			else:
+				above = true
+				step = clampf(gap * 0.4, 0.25, 6.0)
+		else:
+			above = true
 		prev_t = t
 		t += step
 	return null
@@ -776,9 +810,9 @@ func apply_brush(center: Vector3, radius: float, mode: Brush, amount: float, tar
 				Brush.LOWER:
 					h -= amount * w
 				Brush.FLATTEN:
-					h = lerpf(h, target_height, clampf(amount * w, 0.0, 1.0))
+					h = lerpf(h, target_height - base_level, clampf(amount * w, 0.0, 1.0))
 				Brush.CUT:
-					h = minf(h, target_height)
+					h = minf(h, target_height - base_level)
 				Brush.SMOOTH:
 					var avg := (_land_sample(source, i - 1, j, h) + _land_sample(source, i + 1, j, h)
 						+ _land_sample(source, i, j - 1, h) + _land_sample(source, i, j + 1, h) + h) / 5.0
@@ -862,6 +896,7 @@ func paint_grass(center: Vector3, radius: float, amount: float) -> void:
 ## surface is raised round it where the land is lower, so the water stays
 ## put: a flat pond, even up on a hill, with slopes down from its bank.
 func paint_water(center: Vector3, radius: float, level: float) -> void:
+	level -= base_level
 	var bank := radius + 2.5
 	var r := _rect(center, bank)
 	for j in range(r.position.y, r.end.y + 1):
@@ -883,6 +918,7 @@ func paint_water(center: Vector3, radius: float, level: float) -> void:
 ## Returns true if the brush reached the edge of the map square (the land
 ## stops EDGE_MARGIN samples short of it).
 func paint_land(center: Vector3, radius: float, height: float) -> bool:
+	height -= base_level
 	var r := _rect(center, radius)
 	var hit_edge := false
 	var grew := false
@@ -1096,7 +1132,24 @@ func _build_chunk(cx: int, cz: int) -> void:
 			if has_a != has_b:
 				_add_skirt(verts, normals, indices, _vertex(i + 1, j), _vertex(i, j + 1), _vertex(i, j) if has_a else _vertex(i + 1, j + 1))
 
-	var mi := _chunks[cz * CHUNKS + cx]
+	var idx := cz * CHUNKS + cx
+	var mi := _chunks[idx]
+	if grass != null:
+		grass.set_chunk_land(idx, not indices.is_empty())
+	if upper:
+		var cs := _chunk_shapes[idx]
+		if indices.is_empty():
+			cs.disabled = true
+			cs.shape = null
+		else:
+			var faces := PackedVector3Array()
+			faces.resize(indices.size())
+			for f in indices.size():
+				faces[f] = verts[indices[f]]
+			var shape := ConcavePolygonShape3D.new()
+			shape.set_faces(faces)
+			cs.shape = shape
+			cs.disabled = false
 	if indices.is_empty():
 		mi.mesh = null
 		return
@@ -1107,7 +1160,7 @@ func _build_chunk(cx: int, cz: int) -> void:
 	arrays[Mesh.ARRAY_INDEX] = indices
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	mesh.surface_set_material(0, Art.terrain())
+	mesh.surface_set_material(0, _mat_terrain)
 	mi.mesh = mesh
 
 

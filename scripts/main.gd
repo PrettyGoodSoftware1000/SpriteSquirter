@@ -20,6 +20,7 @@ func _ready() -> void:
 		# No island: just the model, its lights and the camera.
 		Game.world_root = self
 		Game.terrain = null
+		Game.grounds = []
 		var test := TestEnvironment.new()
 		test.name = "Controller"
 		add_child(test)
@@ -57,14 +58,21 @@ func _ready() -> void:
 	terrain.name = "Terrain"
 	add_child(terrain)
 	Game.terrain = terrain
+	Game.grounds = [terrain]
+	Game.sky_grounds = Game.sky_grounds.filter(func(s: SkyIsland) -> bool: return is_instance_valid(s) and s.is_inside_tree())
+	if not Game.ground_added.is_connected(_on_ground_added):
+		Game.ground_added.connect(_on_ground_added)
 
 	# What the controller needs to know about the world it was given.
 	var info := {"name": "Random island", "starts": PackedVector2Array(), "caves": [], "from_map": false}
 	if not map.is_empty():
 		terrain.load_map(map)
+		# Islands at other heights (0.79): one upper ground for each level.
+		for gd: Dictionary in map.get("grounds", []):
+			Game.add_ground(float(gd.get("base_level", 0.0))).load_map(gd)
 		# (A saved game brings its own goblins.)
 		WorldPopulator.populate_from_map(self, terrain, map, mode == "play" and not Game.session.has("save"))
-		info = {"name": map.name, "starts": map.starts, "caves": map.caves, "paths": map.get("paths", []), "from_map": true, "path": Game.session.map_path,
+		info = {"name": map.name, "starts": map.starts, "start_heights": map.get("start_heights", PackedFloat32Array()), "caves": map.caves, "paths": map.get("paths", []), "from_map": true, "path": Game.session.map_path,
 			"unsaved": not Game.session.get("map_data", {}).is_empty()}
 	elif mode == "editor":
 		# A new map is empty sky (0.78), or a random island if asked for.
@@ -86,7 +94,7 @@ func _ready() -> void:
 	add_child(camera_rig)
 	Game.camera_rig = camera_rig
 	camera_rig.focus_on(Vector3.ZERO, true)
-	terrain.changed.connect(_on_terrain_changed)
+	terrain.changed.connect(_on_terrain_changed.bind(terrain))
 
 	var controller: Node
 	match mode:
@@ -106,10 +114,16 @@ func _ready() -> void:
 	add_child(controller)
 
 
-func _on_terrain_changed(center: Vector3, radius: float) -> void:
-	# Keep buildings, trees and rocks sitting on the ground after it is reshaped.
+func _on_ground_added(g: Terrain) -> void:
+	if is_ancestor_of(g):
+		g.changed.connect(_on_terrain_changed.bind(g))
+
+
+func _on_terrain_changed(center: Vector3, radius: float, ground: Terrain) -> void:
+	# Keep buildings, trees and rocks sitting on the ground after it is
+	# reshaped (only those standing on that ground).
 	for node in get_tree().get_nodes_in_group("grounded"):
 		var d := node as Node3D
 		var flat := Vector2(d.global_position.x - center.x, d.global_position.z - center.z).length()
-		if flat < radius + 6.0:
-			d.global_position.y = terrain.get_height(d.global_position.x, d.global_position.z)
+		if flat < radius + 6.0 and (Game.grounds.size() == 1 or Game.terrain_at(d.global_position + Vector3.UP * 3.0) == ground):
+			d.global_position.y = ground.get_height(d.global_position.x, d.global_position.z)

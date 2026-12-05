@@ -271,9 +271,16 @@ static func _world(play: PlayMode, caves: Array[Node3D]) -> Dictionary:
 	var t := Game.terrain
 	var map := t.export_map()
 	var out := {"seed": map.seed, "size": map.size, "palette": Art.palette_index, "rivers": []}
-	for key in ["heights", "bare", "water", "sand", "rock"]:
-		out[key] = Marshalls.raw_to_base64((map[key] as PackedFloat32Array).to_byte_array())
-	out["island"] = Marshalls.raw_to_base64(map.island as PackedByteArray)
+	_put_layers(out, map)
+	# Islands at other heights (0.79).
+	var grounds := []
+	for g in Game.grounds:
+		if g != t and is_instance_valid(g):
+			var gd := {"base_level": g.base_level, "seed": g.world_seed}
+			_put_layers(gd, g.export_map())
+			grounds.append(gd)
+	if not grounds.is_empty():
+		out["grounds"] = grounds
 	for river: PackedVector2Array in map.rivers:
 		var points := []
 		for p in river:
@@ -284,7 +291,7 @@ static func _world(play: PlayMode, caves: Array[Node3D]) -> Dictionary:
 		var tr := node as Destructible
 		if tr == null or tr.destroyed or not tr.has_meta("seed"):
 			continue
-		trees.append([tr.global_position.x, tr.global_position.z, tr.rotation.y, int(tr.get_meta("seed"))])
+		trees.append([tr.global_position.x, tr.global_position.z, tr.rotation.y, int(tr.get_meta("seed")), tr.global_position.y])
 	out["trees"] = trees
 	# Mini islands and what is on them (0.78).
 	var minis := []
@@ -306,11 +313,11 @@ static func _world(play: PlayMode, caves: Array[Node3D]) -> Dictionary:
 	var rocks := []
 	for node in play.get_tree().get_nodes_in_group("rocks"):
 		var r := node as Node3D
-		rocks.append([r.global_position.x, r.global_position.z, int(r.get_meta("seed", 0)), r.scale.x, float(r.get_meta("stone", -1.0))])
+		rocks.append([r.global_position.x, r.global_position.z, int(r.get_meta("seed", 0)), r.scale.x, float(r.get_meta("stone", -1.0)), r.global_position.y])
 	out["rocks"] = rocks
 	var cave_list := []
 	for cave in caves:
-		cave_list.append({"pos": [cave.global_position.x, cave.global_position.z], "facing": float(cave.get_meta("facing", 0.0))})
+		cave_list.append({"pos": [cave.global_position.x, cave.global_position.z], "facing": float(cave.get_meta("facing", 0.0)), "y": cave.global_position.y})
 	out["caves"] = cave_list
 	var paths := []
 	for path: PackedVector2Array in play.raids.paths:
@@ -320,6 +327,27 @@ static func _world(play: PlayMode, caves: Array[Node3D]) -> Dictionary:
 		paths.append(points)
 	out["paths"] = paths
 	return out
+
+
+## A ground's layers as base64 text, into `out`.
+static func _put_layers(out: Dictionary, map: Dictionary) -> void:
+	for key in ["heights", "bare", "water", "sand", "rock"]:
+		out[key] = Marshalls.raw_to_base64((map[key] as PackedFloat32Array).to_byte_array())
+	out["island"] = Marshalls.raw_to_base64(map.island as PackedByteArray)
+
+
+## A ground's layers read back from base64 text into `map`; false if broken.
+static func _get_layers(map: Dictionary, w: Dictionary, n: int) -> bool:
+	for key in ["heights", "bare", "water", "sand", "rock"]:
+		var layer := Marshalls.base64_to_raw(str(w.get(key, ""))).to_float32_array()
+		if layer.size() != n:
+			return false
+		map[key] = layer
+	var island := Marshalls.base64_to_raw(str(w.get("island", "")))
+	if island.size() != n:
+		return false
+	map["island"] = island
+	return true
 
 
 # --- Reading ----------------------------------------------------------------------
@@ -332,15 +360,15 @@ static func _world_from(w: Dictionary) -> Dictionary:
 	var n := (size + 1) * (size + 1)
 	var map := {"name": "Saved game", "seed": int(w.get("seed", 0)), "size": size, "palette": int(w.get("palette", 0)),
 		"starts": PackedVector2Array(), "rivers": [], "trees": [], "rocks": [], "caves": [], "paths": []}
-	for key in ["heights", "bare", "water", "sand", "rock"]:
-		var layer := Marshalls.base64_to_raw(str(w.get(key, ""))).to_float32_array()
-		if layer.size() != n:
-			return {}
-		map[key] = layer
-	var island := Marshalls.base64_to_raw(str(w.get("island", "")))
-	if island.size() != n:
+	if not _get_layers(map, w, n):
 		return {}
-	map["island"] = island
+	var grounds: Array = []
+	for gw: Dictionary in w.get("grounds", []):
+		var gd := {"base_level": float(gw.get("base_level", 0.0)), "seed": int(gw.get("seed", 0)), "size": size, "rivers": []}
+		if not _get_layers(gd, gw, n):
+			return {}
+		grounds.append(gd)
+	map["grounds"] = grounds
 	for river: Array in w.get("rivers", []):
 		var points := PackedVector2Array()
 		for p: Array in river:
@@ -360,12 +388,16 @@ static func _world_from(w: Dictionary) -> Dictionary:
 		for r: Array in w.get("sky_rocks", []):
 			sky_rocks.append([float(r[0]), float(r[1]), float(r[2]), int(r[3]), float(r[4])])
 		map["sky_rocks"] = sky_rocks
+	# (Since 0.79 with their heights, as maps keep them.)
 	for t: Array in w.get("trees", []):
-		(map.trees as Array).append([float(t[0]), float(t[1]), float(t[2]), int(t[3])])
+		(map.trees as Array).append([float(t[0]), float(t[1]), float(t[2]), int(t[3])] + ([float(t[4])] if t.size() > 4 else []))
 	for r: Array in w.get("rocks", []):
-		(map.rocks as Array).append([float(r[0]), float(r[1]), int(r[2]), float(r[3])])
+		(map.rocks as Array).append([float(r[0]), float(r[1]), int(r[2]), float(r[3])] + ([float(r[5])] if r.size() > 5 else []))
 	for c: Dictionary in w.get("caves", []):
-		(map.caves as Array).append({"pos": Vector2(c.pos[0], c.pos[1]), "facing": float(c.facing)})
+		var cave := {"pos": Vector2(c.pos[0], c.pos[1]), "facing": float(c.facing)}
+		if c.has("y"):
+			cave["y"] = float(c.y)
+		(map.caves as Array).append(cave)
 	for path: Array in w.get("paths", []):
 		var points := PackedVector2Array()
 		for p: Array in path:
@@ -379,7 +411,6 @@ static func _world_from(w: Dictionary) -> Dictionary:
 static func restore(play: PlayMode, d: Dictionary) -> void:
 	var tree := play.get_tree()
 	var root := Game.world_root
-	var terrain := Game.terrain
 	var v := play.village
 	var caves: Array[Node3D] = []
 	for node in tree.get_nodes_in_group("caves"):
@@ -555,9 +586,9 @@ static func restore(play: PlayMode, d: Dictionary) -> void:
 			person = of.spawn_person(at, 0.01, bool(p.child), bool(p.fey))
 			person.worshiper = bool(p.get("worshiper", false))
 		else:
-			person = WorldPopulator.spawn_villager(root, terrain, at, 0.01, false, true, bool(p.child), bool(p.fey))
+			person = WorldPopulator.spawn_villager(root, Game.terrain_at(at), at, 0.01, false, true, bool(p.child), bool(p.fey))
 		var home_village: PlayerVillage = of if of != null else v
-		person.global_position = Vector3(at.x, terrain.get_height(at.x, at.z), at.z)
+		person.global_position = Game.on_ground(at)
 		person.home = home_village.center
 		person.home_radius = PlayerVillage.HOME_RADIUS
 		if bool(p.child):
@@ -589,8 +620,8 @@ static func restore(play: PlayMode, d: Dictionary) -> void:
 		person.hp = minf(float(p.hp), person.max_hp)
 	for p: Dictionary in d.get("others", []):
 		var at := _v3(p.pos)
-		var other := WorldPopulator.spawn_villager(root, terrain, _v3(p.home), float(p.home_radius), false, false, bool(p.child))
-		other.global_position = Vector3(at.x, terrain.get_height(at.x, at.z), at.z)
+		var other := WorldPopulator.spawn_villager(root, Game.terrain_at(at), _v3(p.home), float(p.home_radius), false, false, bool(p.child))
+		other.global_position = Game.on_ground(at)
 	# The goblins, and each war hut's ogres.
 	var ogres: Array[Villager] = []
 	for g: Dictionary in d.get("goblins", []):
@@ -605,10 +636,10 @@ static func restore(play: PlayMode, d: Dictionary) -> void:
 			root.add_child(goblin)
 			ogres.append(goblin)
 		else:
-			goblin = WorldPopulator.spawn_villager(root, terrain, _v3(g.home), float(g.home_radius), true)
+			goblin = WorldPopulator.spawn_villager(root, Game.terrain_at(at), _v3(g.home), float(g.home_radius), true)
 			if bool(g.get("archer", false)):
 				goblin.become_goblin_archer()
-		goblin.global_position = Vector3(at.x, terrain.get_height(at.x, at.z), at.z)
+		goblin.global_position = Game.on_ground(at)
 		goblin.hp = minf(float(g.hp), goblin.max_hp)
 	for hut in play.raids.standing(GoblinRaids.OGRE_HOME):
 		var living: Array = []
@@ -629,7 +660,7 @@ static func restore(play: PlayMode, d: Dictionary) -> void:
 		balrog.age = float(bd.age)
 		balrog._grow(0.0)
 		var at := _v3(bd.pos)
-		balrog.global_position = Vector3(at.x, terrain.get_height(at.x, at.z), at.z)
+		balrog.global_position = Game.on_ground(at)
 		balrog.hp = clampf(float(bd.hp), 1.0, balrog.max_hp)
 	play.hud.set_spell_slots(v.spell_slots)
 	Game.camera_rig.focus_on(v.center)

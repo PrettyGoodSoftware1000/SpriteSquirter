@@ -7,9 +7,13 @@ extends RefCounted
 ##   heights, bare, rivers           (the terrain, from Terrain.export_map)
 ##   island, water, sand, rock       (land mask, water surface, painted
 ##                                    layers; version 2 and later)
+##   grounds: [Terrain.export_map()] (islands at other heights, 0.79: each
+##                                    an upper ground with its base_level)
 ##   starts: PackedVector2Array      (start locations the player picks from)
-##   caves:  [{pos: Vector2, facing: float}]
-##   trees:  [[x, z, rotation, seed]]  rocks: [[x, z, seed]]
+##   start_heights: PackedFloat32Array (0.79: the height of each start)
+##   caves:  [{pos: Vector2, facing: float, y: float}]  (y since 0.79)
+##   trees:  [[x, z, rotation, seed, y]]  rocks: [[x, z, seed, scale, y]]
+##                (y since 0.79: the ground they stand on)
 ##   sky_islands: [SkyIsland.to_data()]  (mini islands, 0.78; a map
 ##                without it gets the random ones older maps had)
 ##   sky_trees: [[x, y, z, rotation, seed]]  sky_rocks: [[x, y, z, seed, scale]]
@@ -82,6 +86,17 @@ static func list_maps() -> Array[Dictionary]:
 ## The map with `add` metres of empty sky added on every side. Things on
 ## the map keep their world positions, because the map stays centred.
 static func expand(data: Dictionary, add: int) -> Dictionary:
+	var out := _expand_layers(data, add)
+	var grounds: Array = []
+	for gd: Dictionary in data.get("grounds", []):
+		grounds.append(_expand_layers(gd, add))
+	if data.has("grounds"):
+		out["grounds"] = grounds
+	return out
+
+
+## One ground's layers with `add` samples of sky on every side.
+static func _expand_layers(data: Dictionary, add: int) -> Dictionary:
 	var old_n: int = int(data.size) + 1
 	var size: int = int(data.size) + add * 2
 	var n := size + 1
@@ -118,13 +133,22 @@ static func _is_valid(d: Dictionary) -> bool:
 			return false
 	if int(d.version) > VERSION or not Terrain.valid_size(int(d.size)):
 		return false
-	var n: int = int(d.size) + 1
+	for gd: Variant in d.get("grounds", []):
+		if not gd is Dictionary or not _layers_valid(gd, int(d.size), 2):
+			return false
+	return _layers_valid(d, int(d.size), int(d.version)) and d.starts is PackedVector2Array
+
+
+static func _layers_valid(d: Dictionary, size: int, version: int) -> bool:
+	var n: int = size + 1
+	if int(d.get("size", size)) != size:
+		return false
 	var layers := ["heights", "bare"]
-	if int(d.version) >= 2:
+	if version >= 2:
 		layers.append_array(["water", "sand", "rock"])
 		if not (d.get("island") is PackedByteArray and (d.island as PackedByteArray).size() == n * n):
 			return false
 	for key in layers:
 		if not (d.get(key) is PackedFloat32Array and (d[key] as PackedFloat32Array).size() == n * n):
 			return false
-	return d.starts is PackedVector2Array
+	return true

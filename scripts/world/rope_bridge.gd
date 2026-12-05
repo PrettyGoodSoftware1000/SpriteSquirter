@@ -69,7 +69,7 @@ func route(from_a: bool) -> PackedVector3Array:
 static func ladder_foot(home: Destructible) -> Vector3:
 	var r: float = home.get_meta("deck_r", 3.5)
 	var p := home.global_position + Basis(Vector3.UP, home.rotation.y) * Vector3(0, 0, r + 1.1)
-	return Vector3(p.x, Game.terrain.get_height(p.x, p.z), p.z)
+	return Game.on_ground(Vector3(p.x, home.global_position.y + 1.0, p.z))
 
 
 static func ladder_top(home: Destructible) -> Vector3:

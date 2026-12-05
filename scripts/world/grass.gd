@@ -19,6 +19,8 @@ const DENSITY_NAMES := ["High", "Medium", "Low", "Off"]
 ## Multiplier for the number of clumps: lower it on slow machines.
 static var density := 1.0
 
+## The material its blades use (the Terrain's: an upper ground has its own).
+var material: ShaderMaterial
 var _near: MultiMesh
 var _far: MultiMesh
 var _chunks: Array[MultiMeshInstance3D] = []
@@ -28,7 +30,7 @@ func _ready() -> void:
 	for cz in Terrain.CHUNKS:
 		for cx in Terrain.CHUNKS:
 			var mi := MultiMeshInstance3D.new()
-			mi.material_override = Art.grass()
+			mi.material_override = material if material != null else Art.grass()
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			mi.position = Vector3(cx * Terrain.CHUNK - Terrain.HALF, 0.0, cz * Terrain.CHUNK - Terrain.HALF)
 			mi.custom_aabb = AABB(Vector3(-1, Terrain.MIN_HEIGHT, -1), Vector3(Terrain.CHUNK + 2, Terrain.MAX_HEIGHT - Terrain.MIN_HEIGHT + 2, Terrain.CHUNK + 2))
@@ -36,6 +38,12 @@ func _ready() -> void:
 			add_child(mi)
 			_chunks.append(mi)
 	rebuild()
+
+
+## Shows or hides the grass of a chunk with or without land (Terrain).
+func set_chunk_land(idx: int, has_land: bool) -> void:
+	if idx < _chunks.size():
+		_chunks[idx].visible = has_land
 
 
 ## Regenerates the grass patches after `density` changes.
@@ -59,9 +67,12 @@ func _process(_delta: float) -> void:
 		return
 	var eye := cam.global_position
 	var half := Terrain.CHUNK * 0.5
+	var ground := get_parent() as Ground
 	for mi in _chunks:
+		if not mi.visible:
+			continue
 		var centre := mi.position + Vector3(half, 0.0, half)
-		centre.y = Game.terrain.get_height(centre.x, centre.z) if Game.terrain != null else 0.0
+		centre.y = ground.get_height(centre.x, centre.z) if ground != null else 0.0
 		var wanted := _far if eye.distance_to(centre) > FAR_DISTANCE + half else _near
 		if mi.multimesh != wanted:
 			mi.multimesh = wanted

@@ -37,7 +37,7 @@ const TOOL_HINTS := [
 	"Hold left mouse to remove trees, rocks, start locations and caves inside the brush.",
 	"Click on low ground and drag into a hill: everything under the brush is sliced down to the height where you clicked, leaving a sheer cliff nobody can climb.",
 	"Draw the way the gooblins take: hold left mouse from a gooblin cave and drag to a start location (or the other way). A cave and a start can have several paths. Right-click (or Shift+click) a path to remove it.",
-	"Click to put down a floating island, the size of the outline (Ctrl + wheel or type the diameter). Generate hills, trees and rocks as you like. Land already there stays.",
+	"Click to put down a floating island, the size of the outline (Ctrl + wheel or type the diameter). Generate hills, trees and rocks as you like. Land already there stays. After the first, choose each island's height: type it, or hold Shift, press the mouse and drag up or down (it is put down when you let go). A higher or lower island may hang over another, at least 8 m clear of it (the outline turns red when it is too close).",
 	"Click to put down a mini island, its top at the height shown: type it, or hold Shift, press the mouse and drag up or down (it is put down when you let go). Ctrl + wheel or type its diameter. Plant trees and rocks on it with those tools. Right-click one to remove it.",
 ]
 ## The Place island tool's diameter: at first a small island's (Terrain
@@ -46,6 +46,8 @@ const ISLAND_DEFAULT := 174.0
 const ISLAND_MIN := 30.0
 ## The height a Place island island's ground starts at (as a random one's rim).
 const ISLAND_LEVEL := 2.4
+## How far apart (up and down) islands over one another must be (0.79).
+const MIN_ISLAND_GAP := 8.0
 ## How far a mini island rises (metres) for each pixel of a Shift drag.
 const HEIGHT_PER_PIXEL := 0.15
 ## The colours of the goblin paths, in turn.
@@ -103,6 +105,15 @@ var _restoring := false
 var island_diameter := ISLAND_DEFAULT
 var mini_diameter := SkyIsland.DEFAULT_DIAMETER
 var mini_height := 25.0
+## The next island's height (0.79), above (or below) the standard level of
+## the first: 0 puts it into the base ground, anything else into an upper
+## ground at that height (Game.add_ground()).
+var island_height := 0.0
+## The ground the tools work on: the one under the mouse (held while a
+## stroke lasts).
+var _ground: Terrain
+## A second outline, on the ground under an island about to be put down.
+var _shadow_ring: GroundRing
 var _mini_ghost: SkyIsland
 var _height_drag: Variant = null
 ## The mini island under the mouse (planting trees and rocks on it), or null.
@@ -124,6 +135,9 @@ func _ready() -> void:
 		_paths.append(path)
 	_ring = GroundRing.new()
 	add_child(_ring)
+	_shadow_ring = GroundRing.new()
+	add_child(_shadow_ring)
+	_ground = Game.terrain
 	_path_view = MeshInstance3D.new()
 	_path_view.mesh = _path_mesh
 	var path_material := StandardMaterial3D.new()
@@ -148,7 +162,11 @@ func _ready() -> void:
 	hud.menu_requested.connect(_leave.bind("menu", Terrain.SIZE))
 	hud.new_requested.connect(func(size: int, random: bool) -> void: _leave("editor", size, random))
 	hud.island_size_typed.connect(func(v: float) -> void: _set_island_size(v))
-	hud.island_height_typed.connect(func(v: float) -> void: mini_height = v)
+	hud.island_height_typed.connect(func(v: float) -> void:
+		if tool == Tool.ISLAND:
+			island_height = v
+		else:
+			mini_height = v)
 	hud.name_changed.connect(func(text: String) -> void:
 		_map_name = text
 		_confirm = "")
@@ -159,10 +177,9 @@ func _ready() -> void:
 	hud.set_map(_map_name, Terrain.SIZE)
 	hud.set_brush(brush_radius)
 	hud.set_palette(Art.palette_index)
-	Game.terrain.changed.connect(func(_c: Vector3, _r: float) -> void:
-		if not _restoring:
-			_dirty = true
-			_keep_undo())
+	for g in Game.grounds:
+		_watch_ground(g)
+	Game.ground_added.connect(_watch_ground)
 	Game.camera_rig.set_zoom(150.0 * Terrain.SCALE, true)
 	_set_tool(Tool.START)
 	if _info.get("blank", false):
@@ -172,14 +189,24 @@ func _ready() -> void:
 	_update_counts()
 
 
+## Any change to a ground's land marks the map changed (and keeps the undo step).
+func _watch_ground(g: Terrain) -> void:
+	g.changed.connect(func(_c: Vector3, _r: float) -> void:
+		if not _restoring:
+			_dirty = true
+			_keep_undo())
+
+
 func _process(delta: float) -> void:
 	var mouse := get_viewport().get_mouse_position()
-	_cursor_hit = Game.pick_ground(mouse)
+	_cursor_hit = Game.pick_ground(mouse, false)
+	if not _painting or not is_instance_valid(_ground):
+		_ground = Game.picked_ground as Terrain if Game.picked_ground is Terrain else Game.terrain
 	_sky_hit = null
-	if tool == Tool.LAND and (_cursor_hit == null or not Game.terrain._land((_cursor_hit as Vector3).x, (_cursor_hit as Vector3).z)):
+	if tool == Tool.LAND and (_cursor_hit == null or not _ground._land((_cursor_hit as Vector3).x, (_cursor_hit as Vector3).z)):
 		_cursor_hit = _plane_hit(mouse, _land_height)
 	elif tool == Tool.ISLAND:
-		_cursor_hit = _plane_hit(mouse, ISLAND_LEVEL)
+		_cursor_hit = _island_spot(mouse)
 	elif tool == Tool.MINI:
 		_cursor_hit = _mini_spot(mouse)
 	elif tool in [Tool.TREES, Tool.ROCKS, Tool.ERASE]:
@@ -274,6 +301,7 @@ func _set_tool(t: Tool) -> void:
 		_cave_ghost = null
 	if t == Tool.MINI and _mini_ghost == null:
 		_mini_ghost = SkyIsland.new()
+		_mini_ghost.ghost = true
 		_mini_ghost.diameter = mini_diameter
 		_mini_ghost.seed_value = 7
 		_mini_ghost.ready.connect(func() -> void: _mini_ghost.build(_ghost_material))
@@ -285,7 +313,8 @@ func _set_tool(t: Tool) -> void:
 	_height_drag = null
 	match t:
 		Tool.ISLAND:
-			hud.show_island_options("island", island_diameter, ISLAND_MIN, _island_max(), mini_height)
+			# (The first island goes at the standard level: no height to choose.)
+			hud.show_island_options("island", island_diameter, ISLAND_MIN, _island_max(), island_height, _any_land())
 		Tool.MINI:
 			hud.show_island_options("mini", mini_diameter, SkyIsland.MIN_DIAMETER, SkyIsland.MAX_DIAMETER, mini_height)
 		_:
@@ -300,7 +329,11 @@ func _on_click(p: Vector3) -> void:
 		Tool.CAVE:
 			_place_cave(p)
 		Tool.ISLAND:
-			_place_island(p)
+			if Input.is_key_pressed(KEY_SHIFT) and _any_land():
+				# Shift + drag: up or down first, put down on letting go.
+				_height_drag = [get_viewport().get_mouse_position().y, island_height, p]
+			else:
+				_place_island(p)
 		Tool.MINI:
 			if Input.is_key_pressed(KEY_SHIFT):
 				# Shift + drag: up or down first, put down on letting go.
@@ -322,11 +355,11 @@ func _on_click(p: Vector3) -> void:
 						_drawing = true
 						_stroke = PackedVector2Array([Vector2(p.x, p.z)])
 				Tool.WATER:
-					var level := Game.terrain.water_level_at(p.x, p.z)
+					var level := _ground.water_level_at(p.x, p.z)
 					_water_level = level if level != Terrain.NO_WATER else p.y
 				Tool.LAND:
 					_asked_edge = false
-					_land_height = p.y if Game.terrain._land(p.x, p.z) else 2.4
+					_land_height = p.y if _ground._land(p.x, p.z) else _ground.base_level + 2.4
 
 
 # --- Tools --------------------------------------------------------------------
@@ -334,19 +367,19 @@ func _on_click(p: Vector3) -> void:
 func _paint(p: Vector3, delta: float) -> void:
 	match tool:
 		Tool.RAISE, Tool.LOWER, Tool.FLATTEN, Tool.SMOOTH:
-			Game.terrain.sculpt(int(tool) as Terrain.Brush, p, brush_radius, delta, _flatten_height)
+			_ground.sculpt(int(tool) as Terrain.Brush, p, brush_radius, delta, _flatten_height)
 		Tool.SAND:
-			Game.terrain.paint_sand(p, brush_radius, 3.0 * delta)
+			_ground.paint_sand(p, brush_radius, 3.0 * delta)
 			_changed()
 		Tool.GRASS:
-			Game.terrain.paint_grass(p, brush_radius, 3.0 * delta)
+			_ground.paint_grass(p, brush_radius, 3.0 * delta)
 			_changed()
 		Tool.WATER:
-			Game.terrain.paint_water(p, brush_radius, _water_level)
+			_ground.paint_water(p, brush_radius, _water_level)
 		Tool.LAND:
 			var limit := Terrain.HALF - Terrain.EDGE_MARGIN
 			var hit_edge := absf(p.x) > limit or absf(p.z) > limit
-			hit_edge = Game.terrain.paint_land(p, brush_radius, _land_height) or hit_edge
+			hit_edge = _ground.paint_land(p, brush_radius, _land_height) or hit_edge
 			if hit_edge and not _asked_edge:
 				_asked_edge = true
 				_painting = false
@@ -364,7 +397,7 @@ func _paint(p: Vector3, delta: float) -> void:
 		Tool.ERASE:
 			_erase(p)
 		Tool.CUT:
-			Game.terrain.apply_brush(p, brush_radius, Terrain.Brush.CUT, 1.0, _flatten_height)
+			_ground.apply_brush(p, brush_radius, Terrain.Brush.CUT, 1.0, _flatten_height)
 		Tool.PATH:
 			var at := Vector2(p.x, p.z)
 			if _drawing and at.distance_to(_stroke[_stroke.size() - 1]) > 4.0:
@@ -477,28 +510,104 @@ func _set_island_size(v: float) -> void:
 
 
 ## Puts down an island at `p` (Place island): its ground, then trees and
-## rocks on it as the checkboxes say.
+## rocks on it as the checkboxes say. At the standard level it joins the
+## base ground; higher or lower (0.79) it goes into the upper ground at that
+## height, made if there is none yet.
 func _place_island(p: Vector3) -> void:
 	var c := Vector2(p.x, p.z)
 	var radius := island_diameter * 0.5
+	var level := _island_level()
+	var ground := _target_ground(level)
+	var clash := _height_clash(c, radius, level, ground)
+	if clash != "":
+		hud.set_status(clash)
+		return
+	var made := ground == null
+	if made:
+		ground = Game.add_ground(level)
 	var seed_value := _rng.randi()
 	var land_before := _land_count()
-	var hit_edge := Game.terrain.stamp_island(c, radius, hud.island_hills.button_pressed, seed_value)
+	var hit_edge := ground.stamp_island(c, radius, hud.island_hills.button_pressed, seed_value)
 	if _land_count() == land_before:
+		if made:
+			Game.remove_ground(ground)
 		hud.set_status("There is land all over that spot already.")
 		return
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value + 99
-	WorldPopulator.populate_island(Game.world_root, Game.terrain, c, radius, hud.island_trees.button_pressed,
+	WorldPopulator.populate_island(Game.world_root, ground, c, radius, hud.island_trees.button_pressed,
 		hud.island_rocks.button_pressed, rng)
 	_changed()
-	hud.set_status("Island put down (%d m across). Put down another, or shape it with the other tools." % roundi(island_diameter))
+	var where := "" if ground == Game.terrain else ", %s m %s the first" % [str(absf(snappedf(level, 0.5))), "above" if level > 0.0 else "below"]
+	hud.set_status("Island put down (%d m across%s). Put down another, or shape it with the other tools." % [roundi(island_diameter), where])
+	if not hud.island_height_visible():
+		_set_tool(Tool.ISLAND)
 	if hit_edge:
 		_ask_expand()
 
 
+## Islands at other heights must keep clear of the land above or below
+## them: no closer than MIN_ISLAND_GAP to another ground's land under the
+## new island's outline. Returns the problem, or "".
+func _height_clash(c: Vector2, radius: float, level: float, ground: Terrain) -> String:
+	var rim := level + ISLAND_LEVEL
+	for g in Game.grounds:
+		if g == ground or not is_instance_valid(g):
+			continue
+		var step := 4.0
+		var x := -radius
+		while x <= radius:
+			var z := -radius
+			while z <= radius:
+				if x * x + z * z <= radius * radius and g._land(c.x + x, c.y + z):
+					var h := g.get_height(c.x + x, c.y + z)
+					if absf(h - rim) < MIN_ISLAND_GAP:
+						return "Too close to the island %s it there (%s m): put it at least %d m higher or lower." % [
+							"above" if h > rim else "below", str(snappedf(absf(h - rim), 0.5)), roundi(MIN_ISLAND_GAP)]
+				z += step
+			x += step
+	return ""
+
+
+## The ground an island at `level` joins: the base at the standard level,
+## else the upper ground there (null if there is none yet).
+func _target_ground(level: float) -> Terrain:
+	return Game.terrain if absf(level) < 0.25 else Game.ground_at_level(level)
+
+
+## The height the next island goes at (the first at the standard level).
+func _island_level() -> float:
+	return island_height if _any_land() else 0.0
+
+
+func _any_land() -> bool:
+	for g in Game.grounds:
+		if is_instance_valid(g) and g.island.has(1):
+			return true
+	return false
+
+
 func _land_count() -> int:
-	return Game.terrain.island.count(1)
+	var count := 0
+	for g in Game.grounds:
+		if is_instance_valid(g):
+			count += g.island.count(1)
+	return count
+
+
+## Where an island would go: as _mini_spot(), at the island's height.
+func _island_spot(mouse: Vector2) -> Variant:
+	if _height_drag != null:
+		var drag: Array = _height_drag
+		island_height = clampf(roundf((float(drag[1]) + (float(drag[0]) - mouse.y) * HEIGHT_PER_PIXEL) * 2.0) * 0.5, -40.0, 120.0)
+		hud.set_island_height(island_height)
+		var spot: Vector3 = drag[2]
+		spot.y = ISLAND_LEVEL + island_height
+		if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+			_height_drag = null
+			_place_island(spot)
+		return spot
+	return _plane_hit(mouse, ISLAND_LEVEL + _island_level())
 
 
 ## Where a mini island would go: the mouse ray at its height, or (Shift +
@@ -611,15 +720,17 @@ func _place_start(p: Vector3) -> void:
 		hud.set_status(problem)
 		return
 	_clear_flora(p, WorldPopulator.START_CLEARING)
-	_add_start(Vector2(p.x, p.z))
+	_add_start(Vector2(p.x, p.z), p.y)
 	_changed()
 
 
-func _add_start(p: Vector2) -> void:
+## A start banner at `p`, on the ground at height `y` (the base if none).
+func _add_start(p: Vector2, y := NAN) -> void:
 	var m := StartMarker.new()
 	m.index = get_tree().get_nodes_in_group("start_markers").size()
 	add_child(m)
-	m.global_position = Vector3(p.x, Game.terrain.get_height(p.x, p.y), p.y)
+	var ground := Game.terrain if is_nan(y) else Game.terrain_at(Vector3(p.x, y + 1.0, p.y))
+	m.global_position = Vector3(p.x, ground.get_height(p.x, p.y), p.y)
 
 
 func _place_cave(p: Vector3) -> void:
@@ -631,12 +742,12 @@ func _place_cave(p: Vector3) -> void:
 		hud.set_status(problem)
 		return
 	_clear_flora(p, WorldPopulator.CAVE_CLEARING * 0.7)
-	WorldPopulator.place_cave(Game.world_root, Game.terrain, Vector2(p.x, p.z), _cave_facing, _rng, false, false)
+	WorldPopulator.place_cave(Game.world_root, _ground, Vector2(p.x, p.z), _cave_facing, _rng, false, false)
 	_changed()
 
 
 func _spot_problem(p: Vector3) -> String:
-	var t := Game.terrain
+	var t := _ground
 	if not t.is_dry(p.x, p.z):
 		return "That needs dry land on the island."
 	return ""
@@ -650,12 +761,14 @@ func _plant_tree(center: Vector3) -> void:
 	var d := sqrt(_rng.randf()) * brush_radius
 	var x := center.x + cos(a) * d
 	var z := center.z + sin(a) * d
-	if not WorldPopulator.good_tree_spot(Game.terrain, x, z):
+	if not WorldPopulator.good_tree_spot(_ground, x, z):
 		return
+	var y := _ground.get_height(x, z)
 	for node in get_tree().get_nodes_in_group("trees"):
-		if _flat((node as Node3D).global_position, Vector3(x, 0, z)) < 2.6:
+		var n := node as Node3D
+		if _flat(n.global_position, Vector3(x, 0, z)) < 2.6 and absf(n.global_position.y - y) < 4.0:
 			return
-	WorldPopulator.spawn_tree(Game.world_root, Game.terrain, x, z, _rng.randf() * TAU, _rng.randi())
+	WorldPopulator.spawn_tree(Game.world_root, _ground, x, z, _rng.randf() * TAU, _rng.randi())
 	_changed()
 
 
@@ -666,9 +779,9 @@ func _plant_rock(p: Vector3) -> void:
 			_changed()
 		return
 	# Rocks may sit on shores and riverbeds, but not out in the void.
-	if not Game.terrain.is_inside(p.x, p.z) or Game.terrain.get_height(p.x, p.z) < -0.5:
+	if not _ground.is_inside(p.x, p.z) or _ground.get_height(p.x, p.z) - _ground.base_level < -0.5:
 		return
-	WorldPopulator.spawn_rock(Game.world_root, Game.terrain, p.x, p.z, _rng.randi())
+	WorldPopulator.spawn_rock(Game.world_root, _ground, p.x, p.z, _rng.randi())
 	_changed()
 
 
@@ -681,7 +794,7 @@ func _erase(p: Vector3) -> void:
 			continue
 		for node in get_tree().get_nodes_in_group(group):
 			var n := node as Node3D
-			if _flat(n.global_position, p) < brush_radius and (not up_there or absf(n.global_position.y - p.y) < 4.0):
+			if _flat(n.global_position, p) < brush_radius and absf(n.global_position.y - p.y) < 4.0 + (0.0 if up_there else brush_radius):
 				_remove(n)
 				removed = true
 	if removed:
@@ -692,7 +805,8 @@ func _erase(p: Vector3) -> void:
 func _clear_flora(p: Vector3, radius: float) -> void:
 	for group in ["trees", "rocks"]:
 		for node in get_tree().get_nodes_in_group(group):
-			if _flat((node as Node3D).global_position, p) < radius:
+			var n := node as Node3D
+			if _flat(n.global_position, p) < radius and absf(n.global_position.y - p.y) < radius:
 				_remove(node)
 
 
@@ -736,7 +850,7 @@ func _keep_undo() -> void:
 		return
 	_undo.append(_pending_undo)
 	_pending_undo = {}
-	var per_copy := maxi(1, Terrain.N * Terrain.N * 21)
+	var per_copy := maxi(1, Terrain.N * Terrain.N * 21 * Game.grounds.size())
 	while _undo.size() > clampi(int(float(UNDO_MEMORY) / per_copy), 5, 30):
 		_undo.pop_front()
 
@@ -753,6 +867,7 @@ func undo() -> void:
 	var data: Dictionary = _undo.pop_back()
 	_restoring = true
 	Game.terrain.restore_layers(data)
+	_restore_grounds(data.get("grounds", []))
 	for group in ["trees", "rocks", "start_markers", "caves", "sky_islands", "sky_trees", "sky_rocks"]:
 		for node in get_tree().get_nodes_in_group(group):
 			_remove(node)
@@ -764,14 +879,16 @@ func undo() -> void:
 	for r: Array in data.get("sky_rocks", []):
 		WorldPopulator.spawn_sky_rock(root, Vector3(r[0], r[1], r[2]), r[3], r[4])
 	for t in data.trees:
-		WorldPopulator.spawn_tree(root, Game.terrain, t[0], t[1], t[2], t[3])
+		WorldPopulator.spawn_tree(root, WorldPopulator.ground_for(Game.terrain, t[0], t[1], t[4]), t[0], t[1], t[2], t[3])
 	for r in data.rocks:
-		var rock := WorldPopulator.spawn_rock(root, Game.terrain, r[0], r[1], r[2])
+		var rock := WorldPopulator.spawn_rock(root, WorldPopulator.ground_for(Game.terrain, r[0], r[1], r[4]), r[0], r[1], r[2])
 		rock.scale = Vector3(r[3], r[3] * rock.scale.y / rock.scale.x, r[3])
 	for c in data.caves:
-		WorldPopulator.place_cave(root, Game.terrain, c.pos, c.facing, _rng, false, false)
-	for p: Vector2 in data.starts:
-		_add_start(p)
+		var spot: Vector2 = c.pos
+		WorldPopulator.place_cave(root, WorldPopulator.ground_for(Game.terrain, spot.x, spot.y, c.get("y")), spot, c.facing, _rng, false, false)
+	var heights: PackedFloat32Array = data.get("start_heights", PackedFloat32Array())
+	for k in (data.starts as PackedVector2Array).size():
+		_add_start(data.starts[k], heights[k] if k < heights.size() else NAN)
 	_paths.clear()
 	for path: PackedVector2Array in data.paths:
 		_paths.append(path)
@@ -783,6 +900,25 @@ func undo() -> void:
 	_update_counts()
 	_draw_paths()
 	hud.set_status("Undone (%d more step%s can be undone)." % [_undo.size(), "" if _undo.size() == 1 else "s"])
+
+
+## Puts the upper grounds back as `saved` has them (by their levels).
+func _restore_grounds(saved: Array) -> void:
+	var keep := {}
+	for gd: Dictionary in saved:
+		var level := float(gd.get("base_level", 0.0))
+		var g := Game.ground_at_level(level)
+		if g == null:
+			g = Game.add_ground(level)
+			g.load_map(gd)
+		else:
+			g.restore_layers(gd)
+		keep[g] = true
+	for g in Game.grounds.duplicate():
+		if g != Game.terrain and not keep.has(g):
+			Game.remove_ground(g)
+	if not is_instance_valid(_ground) or not Game.grounds.has(_ground):
+		_ground = Game.terrain
 
 
 ## The nature palette the map is played in.
@@ -810,6 +946,7 @@ func _update_preview() -> void:
 		_mini_ghost.visible = _cursor_hit != null
 		if _cursor_hit != null:
 			_mini_ghost.global_position = _cursor_hit
+	_shadow_ring.clear()
 	if _cursor_hit == null:
 		_ring.clear()
 		return
@@ -819,12 +956,19 @@ func _update_preview() -> void:
 		return
 	match tool:
 		Tool.ISLAND:
-			# The outline the island will have (its ragged edge reaches 86-100% of this).
-			_ring.draw(c, [island_diameter * 0.5, island_diameter * 0.43], Color(0.6, 1.0, 0.5), ISLAND_LEVEL + 0.3)
+			# The outline the island will have (its ragged edge reaches 86-100% of
+			# this) at its height, and (0.79) its outline on the land under it.
+			var clash := _any_land() and _height_clash(Vector2(c.x, c.z), island_diameter * 0.5, _island_level(), _target_ground(_island_level())) != ""
+			var colour := Color(1.0, 0.45, 0.35) if clash else Color(0.6, 1.0, 0.5)
+			_ring.draw(c, [island_diameter * 0.5, island_diameter * 0.43], colour, ISLAND_LEVEL + _island_level() + 0.3)
+			var below := Game.ground_at(Vector3(c.x, c.y - 3.0, c.z), false)
+			if below.has_land(c.x, c.z):
+				_shadow_ring.draw(Vector3(c.x, below.get_height(c.x, c.z), c.z), [island_diameter * 0.5], Color(colour, 0.45))
 		Tool.MINI:
 			# A ring on the ground under it, to see where it hangs.
-			if Game.terrain._land(c.x, c.z):
-				_ring.draw(Vector3(c.x, 0.0, c.z), [mini_diameter * 0.5], Color(0.6, 1.0, 0.5, 0.6))
+			var under := Game.ground_at(Vector3(c.x, c.y - 3.0, c.z), false)
+			if under.has_land(c.x, c.z):
+				_ring.draw(Vector3(c.x, under.get_height(c.x, c.z), c.z), [mini_diameter * 0.5], Color(0.6, 1.0, 0.5, 0.6))
 			else:
 				_ring.clear()
 		Tool.START:
@@ -856,25 +1000,35 @@ func _update_preview() -> void:
 func map_data() -> Dictionary:
 	var data := Game.terrain.export_map()
 	data["name"] = _map_name.strip_edges()
+	# Islands at other heights (0.79), and the height of everything put on
+	# the map, for the ground it stands on.
+	var grounds: Array = []
+	for g in Game.grounds:
+		if g != Game.terrain and is_instance_valid(g) and g.island.has(1):
+			grounds.append(g.export_map())
+	data["grounds"] = grounds
 	var starts := PackedVector2Array()
+	var start_heights := PackedFloat32Array()
 	for m in get_tree().get_nodes_in_group("start_markers"):
 		var n := m as Node3D
 		starts.append(Vector2(n.global_position.x, n.global_position.z))
+		start_heights.append(n.global_position.y)
 	data["starts"] = starts
+	data["start_heights"] = start_heights
 	var caves: Array = []
 	for c in get_tree().get_nodes_in_group("caves"):
 		var n := c as Node3D
-		caves.append({"pos": Vector2(n.global_position.x, n.global_position.z), "facing": n.get_meta("facing", n.rotation.y)})
+		caves.append({"pos": Vector2(n.global_position.x, n.global_position.z), "facing": n.get_meta("facing", n.rotation.y), "y": n.global_position.y})
 	data["caves"] = caves
 	var trees: Array = []
 	for t in get_tree().get_nodes_in_group("trees"):
 		var n := t as Node3D
-		trees.append([n.global_position.x, n.global_position.z, n.rotation.y, n.get_meta("seed", 0)])
+		trees.append([n.global_position.x, n.global_position.z, n.rotation.y, n.get_meta("seed", 0), n.global_position.y])
 	data["trees"] = trees
 	var rocks: Array = []
 	for r in get_tree().get_nodes_in_group("rocks"):
 		var n := r as Node3D
-		rocks.append([n.global_position.x, n.global_position.z, n.get_meta("seed", 0), n.scale.x])
+		rocks.append([n.global_position.x, n.global_position.z, n.get_meta("seed", 0), n.scale.x, n.global_position.y])
 	data["rocks"] = rocks
 	data["paths"] = _valid_paths()
 	data["palette"] = Art.palette_index

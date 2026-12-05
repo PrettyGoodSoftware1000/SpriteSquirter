@@ -11,7 +11,7 @@ extends RefCounted
 ## where any other blast hurts the Balrog. `power` scales all its damage.
 static func detonate(pos: Vector3, radius: float, friendly := 1.0, hostile := false, power := 1.0) -> void:
 	var tree := Game.get_tree()
-	var terrain := Game.terrain
+	var terrain := Game.terrain_at(pos + Vector3.UP * 2.0)
 	Game.effects.spawn_explosion(pos, radius)
 	Game.shake(1.2, pos)
 	Sound.play("fireball_explode", pos)

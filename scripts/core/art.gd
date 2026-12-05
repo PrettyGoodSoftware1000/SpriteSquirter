@@ -312,6 +312,9 @@ static func set_palette(index: int) -> void:
 			_apply_palette_to(k.trim_prefix("nature|"), _materials[key])
 		elif k in ["grass", "terrain", "water", "waterfall"]:
 			_apply_palette_to(k, _materials[key])
+		elif k.begins_with("ground#"):
+			# An upper ground's own copy (ground_copy()): "ground#<id>#<role>".
+			_apply_palette_to(k.get_slice("#", 2), _materials[key])
 		elif k.begins_with("surface|"):
 			(_materials[key] as ShaderMaterial).set_shader_parameter("moss_color", palette().moss)
 
@@ -362,11 +365,32 @@ static func bind_terrain(height: Texture2D, scorch: Texture2D, mask: Texture2D, 
 
 
 static func _apply_terrain_textures(m: ShaderMaterial) -> void:
-	m.set_shader_parameter("height_tex", _terrain_textures[0])
-	m.set_shader_parameter("scorch_tex", _terrain_textures[1])
-	m.set_shader_parameter("mask_tex", _terrain_textures[2])
-	m.set_shader_parameter("ground_tex", _terrain_textures[3])
-	m.set_shader_parameter("world_n", _terrain_samples)
+	apply_terrain_textures(m, _terrain_textures, _terrain_samples)
+
+
+## Binds a ground's data textures ([height, scorch, mask, ground]) to one
+## of its materials.
+static func apply_terrain_textures(m: ShaderMaterial, textures: Array, samples: float) -> void:
+	m.set_shader_parameter("height_tex", textures[0])
+	m.set_shader_parameter("scorch_tex", textures[1])
+	m.set_shader_parameter("mask_tex", textures[2])
+	m.set_shader_parameter("ground_tex", textures[3])
+	m.set_shader_parameter("world_n", samples)
+
+
+## An upper ground's own copy of the "terrain", "grass" or "water" material
+## (0.79): it reads that ground's textures, and follows palette changes.
+static func ground_copy(role: String, owner: Object) -> ShaderMaterial:
+	var source: ShaderMaterial = terrain() if role == "terrain" else (grass() if role == "grass" else water())
+	var m := source.duplicate() as ShaderMaterial
+	_materials["ground#%d#%s" % [owner.get_instance_id(), role]] = m
+	return m
+
+
+## Lets go of an upper ground's material copies when it leaves.
+static func forget_ground_copies(owner: Object) -> void:
+	for role in ["terrain", "grass", "water"]:
+		_materials.erase("ground#%d#%s" % [owner.get_instance_id(), role])
 
 
 # --- Particles --------------------------------------------------------------

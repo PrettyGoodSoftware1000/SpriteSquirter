@@ -87,7 +87,7 @@ func _process(delta: float) -> void:
 func _drop_seed() -> void:
 	if share() < 0.25 or not is_instance_valid(Game.village):
 		return
-	var terrain := Game.terrain
+	var terrain := Game.terrain_at(global_position + Vector3.UP)
 	for attempt in 10:
 		var a := randf() * TAU
 		var p := global_position + Vector3(cos(a), 0.0, sin(a)) * randf_range(6.0, 18.0)

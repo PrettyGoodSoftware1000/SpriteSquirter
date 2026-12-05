@@ -260,6 +260,8 @@ var duel_foe: Creature
 var model_path := ""
 ## In the air (the raven), from take-off until its feet are down again.
 var flying := false
+## Where it last took off (it turns back there from open sky).
+var _took_off_at := Vector3.ZERO
 ## On all fours and going fast (the squirrel).
 var running := false
 ## Pulled into its shell (the tortoise).
@@ -478,7 +480,7 @@ func ride_gust(dir: Vector3) -> void:
 	if not has_target or _flat(target, global_position) < 15.0:
 		var reach := Balance.num("gust_raven_flight")
 		var ahead := global_position + dir.normalized() * reach
-		while reach > 5.0 and not Game.terrain.is_inside(ahead.x, ahead.z):
+		while reach > 5.0 and not Game.ground_at(Vector3(ahead.x, global_position.y, ahead.z)).is_inside(ahead.x, ahead.z):
 			reach *= 0.7
 			ahead = global_position + dir.normalized() * reach
 		target = Vector3(ahead.x, global_position.y, ahead.z)
@@ -1023,7 +1025,7 @@ func run_from_battle(seconds := 8.0) -> bool:
 			tries.push_front(home_way.normalized())
 	for dir in tries:
 		var p := global_position + dir * (25.0 + 15.0 * size)
-		if Game.terrain.is_inside(p.x, p.z) and Game.terrain.is_dry(p.x, p.z):
+		if _ground().is_inside(p.x, p.z) and _ground().is_dry(p.x, p.z):
 			# (A stomp under way finishes as an ordinary step.)
 			_cancel_action()
 			_turning = false
@@ -1043,7 +1045,7 @@ func is_fleeing() -> bool:
 func place(pos: Vector3, facing: float) -> void:
 	heading = facing
 	rotation.y = heading
-	_ground_y = Game.terrain.get_height(pos.x, pos.z)
+	_ground_y = Game.ground_at(pos + Vector3.UP).get_height(pos.x, pos.z)
 	global_position = Vector3(pos.x, _ground_y, pos.z)
 	var fwd := Vector3(sin(heading), 0.0, cos(heading))
 	var right := Vector3(cos(heading), 0.0, -sin(heading))
@@ -1112,6 +1114,10 @@ func _should_hurry(pos: Vector3, ordered := false) -> bool:
 	if knocked_out or Game.now < snared_until or is_instance_valid(carrying):
 		return false
 	var d := _flat(pos, global_position)
+	# Somewhere on another ground (a mini island, an island above or below,
+	# 0.79) is only reached by air.
+	if how == "fly" and Game.ground_at(pos + Vector3.UP) != _ground():
+		return true
 	if d < SHORT_HOP:
 		return false
 	if d > Balance.num("raven_fly_distance" if how == "fly" else "squirrel_run_distance"):
@@ -1119,7 +1125,7 @@ func _should_hurry(pos: Vector3, ordered := false) -> bool:
 	if is_fleeing() or (ordered and (_alert or _action != Action.NONE)):
 		return true
 	# Look for a climb on the way.
-	var terrain := Game.terrain
+	var terrain := _ground()
 	var steps := ceili(d / 3.0)
 	var last := terrain.get_height(global_position.x, global_position.z)
 	for k in range(1, steps + 1):
@@ -1146,6 +1152,7 @@ func _hurry() -> void:
 
 func _take_off() -> void:
 	_cancel_action()
+	_took_off_at = global_position
 	flying = true
 	_turning = false
 	_alert = false
@@ -1153,6 +1160,12 @@ func _take_off() -> void:
 	for k in 2:
 		_stepping[k] = false
 	Game.effects.spawn_dust(global_position, 2.0 * size)
+
+
+## The ground it stands on, or flies over (0.79: islands can be stacked,
+## and a flyer lands on a mini island too): Game.ground_at() its feet.
+func _ground() -> Ground:
+	return Game.ground_at(global_position)
 
 
 func _land() -> void:
@@ -1170,7 +1183,6 @@ func _land() -> void:
 ## In the air: climbs to its cruising height (and over any hill ahead),
 ## flies to the target and comes down on it.
 func _update_flight(delta: float) -> void:
-	var terrain := Game.terrain
 	var cruise := Balance.num("raven_fly_height") * lerpf(0.4, 1.0, size)
 	_action_cooldown = maxf(0.0, _action_cooldown - delta)
 	_air_scan -= delta
@@ -1181,6 +1193,13 @@ func _update_flight(delta: float) -> void:
 	if chasing_bat:
 		target = Vector3(_air_bat.global_position.x, global_position.y, _air_bat.global_position.z)
 		has_target = true
+	# Out over open sky (0.79: on the way to a mini island or another
+	# island) it never comes down: tired, or with nowhere to go, it turns
+	# back to where it took off.
+	var over_sky := not Game.ground_at(global_position).has_land(global_position.x, global_position.z)
+	if over_sky and not chasing_bat and (not has_target or _tired or knocked_out):
+		target = _took_off_at
+		has_target = true
 	var to := target - global_position
 	to.y = 0.0
 	var dist := to.length()
@@ -1189,11 +1208,11 @@ func _update_flight(delta: float) -> void:
 	# (Out of stamina, it comes down wherever it is and walks the rest.)
 	# Chasing a bat, it stays up.
 	var landing := knocked_out or _tired or (not chasing_bat and (not has_target or dist < maxf(minf(cruise * 1.3, _flight_length * 0.5), 3.0)))
-	if has_target and not knocked_out:
-		if dist < 0.8:
+	if has_target and (not knocked_out or over_sky):
+		if dist < 0.8 and not over_sky:
 			has_target = false
 			_auto = false
-		elif not _tired:
+		elif not _tired or over_sky:
 			var want := atan2(to.x, to.z)
 			heading = rotate_toward(heading, want, turn_speed * 2.2 * delta)
 			var facing := cos(angle_difference(heading, want))
@@ -1204,16 +1223,32 @@ func _update_flight(delta: float) -> void:
 	rotation.y = heading
 	var fwd := Vector3(sin(heading), 0.0, cos(heading))
 	var p := global_position + fwd * speed * delta
-	if not terrain.is_inside(p.x, p.z):
+	# Islands can be stacked (0.79): the ground it flies over is whichever is
+	# under it, and over the ground it is going to, that one (coming in to
+	# a mini island or a higher island). It climbs over any island ahead
+	# that is higher, and keeps its height over open sky. It stays over the
+	# map square.
+	var limit := Terrain.HALF - 2.0
+	if absf(p.x) > limit or absf(p.z) > limit:
 		p = global_position
 		has_target = false
-	var ground := terrain.get_height(p.x, p.z)
+	var terrain := Game.ground_at(Vector3(p.x, global_position.y, p.z))
+	var over_land := terrain.has_land(p.x, p.z)
+	if has_target:
+		var aim := Game.ground_at(target + Vector3.UP)
+		if aim.has_land(p.x, p.z) and (not over_land or aim.get_height(p.x, p.z) > terrain.get_height(p.x, p.z)):
+			terrain = aim
+			over_land = true
+	if not over_land:
+		landing = false
+	var ground := terrain.get_height(p.x, p.z) if over_land else _ground_y
 	var want_alt := 0.0
 	if not landing:
 		var ahead := ground
 		for k: float in [1.0, 2.0, 3.0]:
 			var q := p + fwd * speed * k * 0.7
-			ahead = maxf(ahead, terrain.get_height(q.x, q.z))
+			var top := Game.top_ground_at(q.x, q.z)
+			ahead = maxf(ahead, top.get_height(q.x, q.z) if top.has_land(q.x, q.z) else ground)
 		want_alt = cruise + ahead - ground
 		if chasing_bat:
 			# Up or down to the bat's height.
@@ -1489,8 +1524,9 @@ func _update_locomotion(delta: float) -> void:
 	# Uphill is slow going for a creature too (but not for one on all fours).
 	if not running:
 		var ahead := Vector3(sin(heading), 0.0, cos(heading)) * 2.0 * maxf(size, 0.3)
-		var rise := (Game.terrain.get_height(global_position.x + ahead.x, global_position.z + ahead.z)
-			- Game.terrain.get_height(global_position.x, global_position.z)) / ahead.length()
+		var here := _ground()
+		var rise := (here.get_height(global_position.x + ahead.x, global_position.z + ahead.z)
+			- here.get_height(global_position.x, global_position.z)) / ahead.length()
 		desired_speed *= lerpf(1.0, Balance.num("slope_slowest"), clampf((rise - Balance.num("slope_slow_from")) / 0.6, 0.0, 1.0))
 	# Grey rock slopes are too steep to walk (Balance "cliff_grade"): it
 	# feels its way round one, or stops. Only the squirrel climbs them.
@@ -1505,13 +1541,14 @@ func _update_locomotion(delta: float) -> void:
 	rotation.y = heading
 	var fwd := Vector3(sin(heading), 0.0, cos(heading))
 	var p := global_position + fwd * speed * delta
-	if not Game.terrain.is_inside(p.x, p.z):
+	var standing := _ground()
+	if not standing.is_inside(p.x, p.z):
 		# Never step off the edge of the island.
 		p = global_position
 		has_target = false
 	# Body height follows the feet and the ground under the belly.
 	var feet_y := (_foot_target_y(0) + _foot_target_y(1)) * 0.5
-	var under := Game.terrain.get_height(p.x, p.z)
+	var under := standing.get_height(p.x, p.z)
 	_ground_y = lerpf(_ground_y, feet_y * 0.6 + under * 0.4, 1.0 - exp(-5.0 * delta))
 	p.y = _ground_y
 	global_position = p
@@ -1521,13 +1558,13 @@ func _update_locomotion(delta: float) -> void:
 ## clear, else the next corner of a route round the slopes and water. The
 ## route is worked out again when the target moves and every few seconds.
 func _route_aim() -> Vector3:
-	if _flat(target, global_position) < 6.0 or _spec.get("climbs", false):
+	if _flat(target, global_position) < 6.0 or _spec.get("climbs", false) or _ground() is SkyIsland:
 		return target
 	if _route_goal.distance_squared_to(target) > 4.0 or Game.now >= _route_at:
 		_route_goal = target
 		_route_at = Game.now + 4.0
 		_route_i = 0
-		var grid := Game.path_grid()
+		var grid := Game.path_grid(_ground())
 		_route = PackedVector3Array() if grid.clear_line(global_position, target) else grid.find(global_position, target)
 	while _route_i < _route.size() and _flat(_route[_route_i], global_position) < 2.0 + size:
 		_route_i += 1
@@ -1540,7 +1577,7 @@ func _route_aim() -> Vector3:
 func _steep_towards(angle: float) -> bool:
 	var reach := 1.0 + size
 	var p := global_position + Vector3(sin(angle), 0.0, cos(angle)) * reach
-	var t := Game.terrain
+	var t := _ground()
 	if not t.is_steep(p.x, p.z):
 		return false
 	var rise := absf(t.get_height(p.x, p.z) - t.get_height(global_position.x, global_position.z)) / reach
@@ -1591,9 +1628,9 @@ func _update_feet(delta: float) -> void:
 			_step_t[k] = 0.0
 			_step_from[k] = _plant[k]
 			var land := homes[k] + fwd * speed * _current_step_time() * 0.8 * stride
-			if not Game.terrain.is_inside(land.x, land.z):
+			if not _ground().is_inside(land.x, land.z):
 				land = homes[k]
-			land.y = Game.terrain.get_height(land.x, land.z)
+			land.y = _ground().get_height(land.x, land.z)
 			_step_to[k] = land
 
 
@@ -1604,7 +1641,7 @@ func _current_step_time() -> float:
 
 func _foot_home(side: float, fwd: Vector3, right: Vector3) -> Vector3:
 	var p := global_position + right * side * _foot_spread * size + fwd * speed * 0.25
-	p.y = Game.terrain.get_height(p.x, p.z)
+	p.y = _ground().get_height(p.x, p.z)
 	return p
 
 
@@ -1980,7 +2017,7 @@ func _start_stomp(point: Vector3) -> void:
 	_action = Action.STOMP
 	var right := Vector3(cos(heading), 0.0, -sin(heading))
 	var k := 1 if (point - global_position).dot(right) > 0.0 else 0
-	point.y = Game.terrain.get_height(point.x, point.z)
+	point.y = _ground().get_height(point.x, point.z)
 	_stomp_leg = k
 	_stepping[k] = true
 	_step_t[k] = 0.0
@@ -2406,7 +2443,7 @@ func _update_legs() -> void:
 		_skel.set_bone_global_pose(_bone["thigh_" + side], Transform3D(_aim(knee - hip, thigh_rest), hip))
 		_skel.set_bone_global_pose(_bone["shin_" + side], Transform3D(_aim(reach - knee, shin_rest), knee))
 		# Planted feet tilt to match the slope; a foot in the air points its toes down.
-		var normal := to_skel.basis * Game.terrain.get_normal(sole.x, sole.z)
+		var normal := to_skel.basis * _ground().get_normal(sole.x, sole.z)
 		var foot_basis := Basis(Quaternion(Vector3.UP, normal.normalized()))
 		if _stepping[k]:
 			foot_basis = foot_basis * Basis(Vector3.RIGHT, sin(_step_t[k] * PI) * float(_spec.get("step_tilt", STEP_TILT)))

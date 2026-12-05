@@ -193,6 +193,7 @@ func _build_ground() -> void:
 	ground.generate_flat(0.0)
 	ground.visible = false
 	Game.terrain = ground
+	Game.grounds = [ground]
 
 
 ## Takes every giant off the floor.
@@ -955,6 +956,7 @@ func tweak_giant(g: Creature) -> void:
 func _back() -> void:
 	_clear_giants()
 	Game.terrain = null
+	Game.grounds = []
 	Game.effects = null
 	Game.fire = null
 	Game.start("menu", "", Terrain.SIZE)

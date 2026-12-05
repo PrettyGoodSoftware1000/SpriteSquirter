@@ -99,6 +99,18 @@ var now := 0.0
 
 
 var _paths: PathGrid
+## A new upper ground was made (main.gd keeps things on it grounded).
+signal ground_added(g: Terrain)
+## Every Terrain ground (0.79): the base (`terrain`) first, then the upper
+## ones (islands at other heights, Game.add_ground()).
+var grounds: Array[Terrain] = []
+## The mini islands (SkyIsland), grounds a flyer can land on.
+var sky_grounds: Array[SkyIsland] = []
+## How far above a point's height a surface may be and still count as the
+## ground under it (a foot's reach; islands overlap at least this far apart).
+const GROUND_REACH := 2.5
+## The ground the last pick_ground() hit.
+var picked_ground: Ground
 
 
 ## The dev menu sliders whose starting values are balancing.txt's: the
@@ -123,12 +135,95 @@ func _process(delta: float) -> void:
 	now += delta
 
 
-## The route finder for the current world's terrain (made on first use).
-func path_grid() -> PathGrid:
-	if _paths == null or not is_instance_valid(_paths.terrain) or _paths.terrain != terrain:
-		_paths = PathGrid.new()
-		_paths.setup(terrain)
-	return _paths
+## The route finder for a ground (the base when none is given), made on
+## first use. A mini island has none of its own: it gets the base's.
+func path_grid(ground: Ground = null) -> PathGrid:
+	var t := ground as Terrain
+	if t == null or t == terrain or not is_instance_valid(t):
+		if _paths == null or not is_instance_valid(_paths.terrain) or _paths.terrain != terrain:
+			_paths = PathGrid.new()
+			_paths.setup(terrain)
+		return _paths
+	if t.paths == null:
+		t.paths = PathGrid.new()
+		t.paths.setup(t)
+	return t.paths
+
+
+## The ground under a point: the one whose surface there is highest while no
+## more than GROUND_REACH above it (so a unit's own feet find the ground it
+## stands on, and a falling thing the ground it will land on). With
+## `minis` false, mini islands are passed over. Where there is no land at
+## all, the base terrain.
+func ground_at(p: Vector3, minis := true) -> Ground:
+	if grounds.size() <= 1 and (not minis or sky_grounds.is_empty()):
+		return terrain
+	var best: Ground = null
+	var best_h := -INF
+	for g in grounds:
+		if is_instance_valid(g) and g.has_land(p.x, p.z):
+			var h := g.get_height(p.x, p.z)
+			if h <= p.y + GROUND_REACH and h > best_h:
+				best = g
+				best_h = h
+	if minis:
+		for s in sky_grounds:
+			if is_instance_valid(s) and s.has_land(p.x, p.z):
+				var h := s.get_height(p.x, p.z)
+				if h <= p.y + GROUND_REACH and h > best_h:
+					best = s
+					best_h = h
+	return best if best != null else terrain
+
+
+## The Terrain ground under a point (as ground_at(), mini islands passed over).
+func terrain_at(p: Vector3) -> Terrain:
+	return ground_at(p, false) as Terrain
+
+
+## The highest ground at x/z (seen from the sky).
+func top_ground_at(x: float, z: float, minis := true) -> Ground:
+	return ground_at(Vector3(x, INF, z), minis)
+
+
+## The height of the ground under a point (see ground_at()).
+func height_at(p: Vector3) -> float:
+	return terrain_at(p).get_height(p.x, p.z)
+
+
+## Puts a point onto the ground under it.
+func on_ground(p: Vector3) -> Vector3:
+	return Vector3(p.x, height_at(p), p.z)
+
+
+## A new upper ground at `level` (an island at another height than the base),
+## empty sky until islands are stamped into it. The base keeps its own.
+func add_ground(level: float) -> Terrain:
+	var g := Terrain.new()
+	g.upper = true
+	g.base_level = level
+	g.name = "Ground_%d" % roundi(level)
+	terrain.get_parent().add_child(g)
+	g.generate_blank()
+	grounds.append(g)
+	ground_added.emit(g)
+	return g
+
+
+## Takes an upper ground away (the editor's undo, an emptied ground).
+func remove_ground(g: Terrain) -> void:
+	if g == terrain:
+		return
+	grounds.erase(g)
+	g.queue_free()
+
+
+## The upper ground at `level` (within half a metre), or null.
+func ground_at_level(level: float) -> Terrain:
+	for g in grounds:
+		if g != terrain and is_instance_valid(g) and absf(g.base_level - level) < 0.5:
+			return g
+	return null
 
 
 ## Leaves the current world and builds a new one. With no map_path the
@@ -146,15 +241,29 @@ func start(mode: String, map_path := "", size := 384, new_seed := true, map_data
 
 
 ## The point on the ground under a screen position, or null.
-func pick_ground(screen_pos: Vector2) -> Variant:
+func pick_ground(screen_pos: Vector2, minis := true) -> Variant:
+	picked_ground = null
 	if not is_instance_valid(camera_rig) or not is_instance_valid(terrain):
 		return null
 	var cam := camera_rig.camera
-	var hit: Variant = terrain.raycast(cam.project_ray_origin(screen_pos), cam.project_ray_normal(screen_pos))
-	# Ignore the floor of the void around the island.
-	if hit != null and (hit as Vector3).y < -20.0:
-		return null
-	return hit
+	var from := cam.project_ray_origin(screen_pos)
+	var dir := cam.project_ray_normal(screen_pos)
+	# The nearest land the ray meets, on any ground (0.79).
+	var best: Variant = null
+	var best_d := INF
+	var all: Array[Ground] = []
+	all.assign(grounds if not grounds.is_empty() else [terrain])
+	if minis:
+		all.append_array(sky_grounds)
+	for g in all:
+		if not is_instance_valid(g):
+			continue
+		var hit: Variant = g.raycast(from, dir)
+		if hit != null and from.distance_to(hit) < best_d:
+			best = hit
+			best_d = from.distance_to(hit)
+			picked_ground = g
+	return best
 
 
 ## Shakes the camera. The shake fades with distance from `at`.

@@ -17,7 +17,7 @@ var _tick := 0.0
 
 ## Plants a sapling at `pos` (on the ground) and returns its tree.
 static func plant(pos: Vector3) -> Destructible:
-	var terrain := Game.terrain
+	var terrain := Game.terrain_at(pos + Vector3.UP)
 	var tree := WorldPopulator.spawn_tree(Game.world_root, terrain, pos.x, pos.z, randf() * TAU, randi())
 	var grower := Sapling.new()
 	grower.name = "Sapling"

@@ -1410,8 +1410,8 @@ func _process(delta: float) -> void:
 	if _shove.length_squared() > 0.01:
 		var next := global_position + _shove * delta
 		# Shoved against a wall, not through it.
-		if _open(next) and (fey or Game.path_grid().building_at(next) == null or Game.path_grid().building_at(global_position) != null):
-			global_position = Vector3(next.x, Game.terrain.get_height(next.x, next.z), next.z)
+		if _open(next) and (fey or Game.path_grid(_ground()).building_at(next) == null or Game.path_grid(_ground()).building_at(global_position) != null):
+			global_position = Vector3(next.x, _ground().get_height(next.x, next.z), next.z)
 		_shove = _shove.move_toward(Vector3.ZERO, 16.0 * delta)
 	_think_timer -= delta
 	if _think_timer <= 0.0:
@@ -1485,12 +1485,12 @@ func _process(delta: float) -> void:
 		# Up a ladder or out on a bridge: not on the ground.
 		_animate(delta)
 		return
-	var ground := Game.terrain.get_height(global_position.x, global_position.z)
+	var ground := _ground().get_height(global_position.x, global_position.z)
 	if fey or banshee:
 		_update_fey(delta)
-		ground = maxf(ground, Game.terrain.water_level_at(global_position.x, global_position.z)) + _hover
+		ground = maxf(ground, _ground().water_level_at(global_position.x, global_position.z)) + _hover
 	# Goblins swim across rivers and lakes.
-	global_position.y = maxf(ground, Game.terrain.water_level_at(global_position.x, global_position.z) - 0.95 * scale.y) if goblin else ground
+	global_position.y = maxf(ground, _ground().water_level_at(global_position.x, global_position.z) - 0.95 * scale.y) if goblin else ground
 	_animate(delta)
 
 
@@ -1977,8 +1977,7 @@ static func raise_skeleton(body: Villager, master: Villager) -> Villager:
 	s.home_radius = 8.0
 	s._expires = Game.now + Balance.num("skeleton_seconds")
 	Game.world_root.add_child(s)
-	var p := body.global_position
-	s.global_position = Vector3(p.x, Game.terrain.get_height(p.x, p.z), p.z)
+	s.global_position = Game.on_ground(body.global_position)
 	s.rotation.y = body.rotation.y
 	return s
 
@@ -2407,7 +2406,7 @@ static func make_treant(at: Vector3, foe: Node3D) -> Villager:
 	t._speed_scale = Balance.num("treant_speed")
 	t._fixed_scale = 1.15
 	Game.world_root.add_child(t)
-	t.global_position = Vector3(at.x, Game.terrain.get_height(at.x, at.z), at.z)
+	t.global_position = Game.on_ground(at + Vector3.UP)
 	if is_instance_valid(foe):
 		t._engage(foe)
 	return t
@@ -2435,7 +2434,7 @@ func _add_leaves() -> void:
 func _root() -> void:
 	var p := global_position
 	Game.effects.spawn_dust(p, 0.8)
-	WorldPopulator.spawn_tree(Game.world_root, Game.terrain, p.x, p.z, randf() * TAU, randi())
+	WorldPopulator.spawn_tree(Game.world_root, _ground(), p.x, p.z, randf() * TAU, randi())
 	for group in ["villagers", "skeletons", "treants"]:
 		remove_from_group(group)
 	queue_free()
@@ -2639,7 +2638,7 @@ func _march_target() -> Variant:
 		_march_i += 1
 	if _march_i < _march_route.size() - 1:
 		var p := _march_route[_march_i]
-		return Vector3(p.x, Game.terrain.get_height(p.x, p.z), p.z)
+		return Vector3(p.x, _ground().get_height(p.x, p.z), p.z)
 	var to_us := global_position - _march_cave.global_position
 	to_us.y = 0.0
 	return _march_cave.global_position + (to_us.normalized() if to_us.length_squared() > 0.01 else Vector3.FORWARD) * CAVE_REACH
@@ -3081,7 +3080,7 @@ func _choose_wander_target() -> void:
 		var a := randf() * TAU
 		var d := randf() * home_radius
 		var p := home + Vector3(cos(a) * d, 0.0, sin(a) * d)
-		if Game.terrain.is_dry(p.x, p.z):
+		if _ground().is_dry(p.x, p.z):
 			_target = p
 			state = State.WALK
 			return
@@ -3148,7 +3147,7 @@ func _move_towards(goal: Vector3, speed: float, delta: float) -> bool:
 ## a walker going into that very building (its `goal` is inside it) walks
 ## in; one already inside (it was put up round them) may walk out.
 func _round_walls(step: Vector3, goal: Vector3) -> Vector3:
-	var grid := Game.path_grid()
+	var grid := Game.path_grid(_ground())
 	var next := global_position + step
 	var wall := grid.building_at(next)
 	if wall == null or grid.building_at(goal) == wall:
@@ -3171,7 +3170,7 @@ func _round_walls(step: Vector3, goal: Vector3) -> Vector3:
 ## `step`, unless it would walk into a tree trunk: then a step round it,
 ## on the side it was heading for. (Not round the tree it is going to.)
 func _round_trunks(step: Vector3, goal: Vector3) -> Vector3:
-	var grid := Game.path_grid()
+	var grid := Game.path_grid(_ground())
 	var next := global_position + step
 	var trunk := grid.trunk_at(next, 0.35)
 	if trunk == null:
@@ -3202,7 +3201,7 @@ func _path_aim(goal: Vector3) -> Vector3:
 		_path_until = Game.now + randf_range(7.0, 10.0)
 		_path_goal = goal
 		_path_i = 0
-		var grid := Game.path_grid()
+		var grid := Game.path_grid(_ground())
 		_path = PackedVector3Array() if grid.clear_line(global_position, goal, goblin) else grid.find(global_position, goal, goblin)
 	while _path_i < _path.size() and _flat_to(_path[_path_i]) < 1.6:
 		_path_i += 1
@@ -3212,7 +3211,7 @@ func _path_aim(goal: Vector3) -> Vector3:
 ## How steeply the ground rises over the next metre in direction `dir`.
 func _grade(dir: Vector3) -> float:
 	var p := global_position
-	var terrain := Game.terrain
+	var terrain := _ground()
 	var here := terrain.get_height(p.x, p.z)
 	var ahead := terrain.get_height(p.x + dir.x, p.z + dir.z)
 	if goblin:
@@ -3226,7 +3225,7 @@ func _grade(dir: Vector3) -> float:
 ## over (Terrain.is_steep()). Someone already on one may walk off it, but
 ## not straight up or down it; a goblin swims over whatever is under water.
 func _is_cliff(dir: Vector3) -> bool:
-	var terrain := Game.terrain
+	var terrain := _ground()
 	var p := global_position + dir
 	if goblin and terrain.water_depth(p.x, p.z) > 0.3:
 		return false
@@ -3244,7 +3243,7 @@ func _slope_speed(dir: Vector3) -> float:
 
 ## True if the villager may stand at `p`. Only goblins go into the water.
 func _open(p: Vector3) -> bool:
-	var terrain := Game.terrain
+	var terrain := _ground()
 	if not terrain.is_inside(p.x, p.z):
 		return false
 	return goblin or fey or terrain.water_depth(p.x, p.z) < 0.15
@@ -3552,17 +3551,23 @@ func soak() -> void:
 	wet_until = Game.now + Balance.num("wet_seconds")
 
 
+## The ground it stands on (0.79: islands can be stacked; without bridges
+## everyone stays on their own). Game.terrain_at() its feet.
+func _ground() -> Terrain:
+	return Game.terrain_at(global_position)
+
+
 ## Rained on lately, or standing in a river or lake.
 func is_wet() -> bool:
-	return Game.now < wet_until or Game.terrain.water_depth(global_position.x, global_position.z) > Terrain.WET_DEPTH
+	return Game.now < wet_until or _ground().water_depth(global_position.x, global_position.z) > Terrain.WET_DEPTH
 
 
 ## Dropped by whatever was holding it (a giant bat shot down): back on its feet.
 func release() -> void:
 	if state != State.HELD:
 		return
-	var p := global_position
-	global_position = Vector3(p.x, Game.terrain.get_height(p.x, p.z), p.z)
+	# (Onto whatever ground is under it: islands can be stacked, 0.79.)
+	global_position = Game.on_ground(global_position)
 	rotation = Vector3(0.0, rotation.y, 0.0)
 	state = State.IDLE
 	_timer = 0.5
@@ -3643,7 +3648,7 @@ func _update_dead(delta: float) -> void:
 		_velocity.y -= 20.0 * delta
 		global_position += _velocity * delta
 		_body.rotation.x += delta * 9.0
-		var ground := Game.terrain.get_height(global_position.x, global_position.z)
+		var ground := Game.height_at(global_position)
 		if global_position.y <= ground and _velocity.y < 0.0:
 			global_position.y = ground
 			_airborne = false

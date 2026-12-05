@@ -6,6 +6,8 @@ shader_type spatial;
 
 // Samples along one side of the terrain data textures (map size + 1).
 uniform float world_n = 257.0;
+// An upper ground's level (0.79): heights in the textures are above it.
+uniform float base_level = 0.0;
 uniform sampler2D height_tex : filter_linear, repeat_disable;
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
 uniform vec3 shallow_color : source_color = vec3(0.16, 0.6, 0.58);
@@ -20,9 +22,9 @@ void vertex() {
 
 void fragment() {
 	vec2 muv = (w_pos.xz + world_n * 0.5) / world_n;
-	float ground = texture(height_tex, muv).r;
+	float ground = texture(height_tex, muv).r + base_level;
 	// No water on dry land or out in the void.
-	if (ground > w_pos.y + 0.02 || ground < -40.0) {
+	if (ground > w_pos.y + 0.02 || ground - base_level < -40.0) {
 		discard;
 	}
 	float depth = w_pos.y - ground;

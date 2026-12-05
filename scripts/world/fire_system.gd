@@ -22,7 +22,7 @@ func count() -> int:
 func start_fire(pos: Vector3, generation := 0, size := 1.0, tame := false) -> void:
 	if _fires.size() >= MAX_GROUND_FIRES:
 		return
-	var terrain := Game.terrain
+	var terrain := Game.terrain_at(pos + Vector3.UP)
 	if not terrain.is_inside(pos.x, pos.z):
 		return
 	var h := terrain.get_height(pos.x, pos.z)
@@ -146,8 +146,8 @@ func ignite_near(pos: Vector3, radius: float, chance: float, exclude: Node = nul
 
 
 func _is_burnable_ground(p: Vector3) -> bool:
-	var terrain := Game.terrain
+	var terrain := Game.terrain_at(p + Vector3.UP)
 	if not terrain.is_inside(p.x, p.z):
 		return false
-	var h := terrain.get_height(p.x, p.z)
+	var h := terrain.get_height(p.x, p.z) - terrain.base_level
 	return terrain.is_dry(p.x, p.z) and h < 22.0 and terrain.get_normal(p.x, p.z).y > 0.85

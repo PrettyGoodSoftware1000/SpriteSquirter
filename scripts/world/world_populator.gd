@@ -57,17 +57,20 @@ static func populate_nature(parent: Node3D, terrain: Terrain, world_seed: int) -
 
 ## Rebuilds a saved map. Goblins are left out in the editor.
 static func populate_from_map(parent: Node3D, terrain: Terrain, data: Dictionary, with_goblins: bool) -> void:
+	# (Since 0.79 trees, rocks and caves keep their height too, for the
+	# ground they stand on: islands can be stacked.)
 	for t in data.trees:
-		spawn_tree(parent, terrain, t[0], t[1], t[2], t[3])
+		spawn_tree(parent, ground_for(terrain, t[0], t[1], t[4] if t.size() > 4 else null), t[0], t[1], t[2], t[3])
 	for r in data.rocks:
-		var rock := spawn_rock(parent, terrain, r[0], r[1], r[2])
+		var rock := spawn_rock(parent, ground_for(terrain, r[0], r[1], r[4] if r.size() > 4 else null), r[0], r[1], r[2])
 		# Boulders saved since map version 2 remember their size.
 		if r.size() > 3:
 			rock.scale = Vector3(r[3], r[3] * rock.scale.y / rock.scale.x, r[3])
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(data.seed) + 77
 	for c in data.caves:
-		place_cave(parent, terrain, c.pos, c.facing, rng, false, with_goblins)
+		var spot: Vector2 = c.pos
+		place_cave(parent, ground_for(terrain, spot.x, spot.y, c.get("y")), spot, c.facing, rng, false, with_goblins)
 	# Mini islands (0.78): a map made since keeps its own (and what is planted
 	# on them); an older one gets the random ones it always had.
 	if data.has("sky_islands"):
@@ -81,6 +84,14 @@ static func populate_from_map(parent: Node3D, terrain: Terrain, data: Dictionary
 		spawn_sky_tree(parent, Vector3(t[0], t[1], t[2]), t[3], t[4])
 	for r: Array in data.get("sky_rocks", []):
 		spawn_sky_rock(parent, Vector3(r[0], r[1], r[2]), r[3], r[4])
+
+
+## The ground a thing saved at x/z (and height `y`, if saved) stands on:
+## `terrain` when no height was kept.
+static func ground_for(terrain: Terrain, x: float, z: float, y: Variant) -> Terrain:
+	if y == null or Game.grounds.size() <= 1:
+		return terrain
+	return Game.terrain_at(Vector3(x, float(y) + 1.0, z))
 
 
 static func _place_villages(parent: Node3D, terrain: Terrain, rng: RandomNumberGenerator) -> void:
@@ -260,7 +271,7 @@ static func populate_island(parent: Node3D, terrain: Terrain, center: Vector2, r
 			if centres.size() >= wanted:
 				break
 			var c := center + Vector2.from_angle(rng.randf() * TAU) * sqrt(rng.randf()) * maxf(radius - 14.0, radius * 0.5)
-			if not terrain.is_inside(c.x, c.y) or terrain.get_height(c.x, c.y) < 0.8 or terrain.get_normal(c.x, c.y).y < 0.8:
+			if not terrain.is_inside(c.x, c.y) or terrain.get_height(c.x, c.y) - terrain.base_level < 0.8 or terrain.get_normal(c.x, c.y).y < 0.8:
 				continue
 			var near := false
 			for other in centres:
@@ -274,7 +285,7 @@ static func populate_island(parent: Node3D, terrain: Terrain, center: Vector2, r
 				var at := c + Vector2.from_angle(rng.randf() * TAU) * sqrt(rng.randf()) * spread
 				var rock_seed := rng.randi()
 				var big := rng.randf_range(1.2, 1.9)
-				if terrain.is_inside(at.x, at.y) and terrain.get_height(at.x, at.y) >= 0.3:
+				if terrain.is_inside(at.x, at.y) and terrain.get_height(at.x, at.y) - terrain.base_level >= 0.3:
 					var rock := spawn_rock(parent, terrain, at.x, at.y, rock_seed)
 					rock.scale *= big
 	if with_trees:
@@ -299,7 +310,7 @@ static func populate_island(parent: Node3D, terrain: Terrain, center: Vector2, r
 
 ## True where trees grow well: dry, not too high and not too steep.
 static func good_tree_spot(terrain: Terrain, x: float, z: float) -> bool:
-	var h := terrain.get_height(x, z)
+	var h := terrain.get_height(x, z) - terrain.base_level
 	return terrain.is_inside(x, z) and h > 0.8 and h < 24.0 and terrain.get_normal(x, z).y > 0.82
 
 

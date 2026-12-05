@@ -133,8 +133,11 @@ func path_grid() -> PathGrid:
 
 ## Leaves the current world and builds a new one. With no map_path the
 ## world comes from a fresh random seed of the given size.
-func start(mode: String, map_path := "", size := 384, new_seed := true, map_data := {}) -> void:
+## options: more for the session ("random": true makes a new editor map
+## start from a random island instead of empty sky).
+func start(mode: String, map_path := "", size := 384, new_seed := true, map_data := {}, options := {}) -> void:
 	session = {"mode": mode, "map_path": map_path, "size": size, "map_data": map_data}
+	session.merge(options)
 	if new_seed:
 		world_seed = randi()
 	village = null

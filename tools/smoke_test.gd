@@ -975,6 +975,7 @@ func _run() -> void:
 			"Tweak Models (off at first): shift-click a building and its kind's sliders change every one of it, while the game waits")
 		play.hud._tweak_check.button_pressed = false
 		ModelTweak._copies.erase("test_windmill_light")
+		ModelTweak._values.erase("test_windmill_light")
 		tweak_a.queue_free()
 		tweak_b.free()
 		tweak_other.free()
@@ -986,8 +987,8 @@ func _run() -> void:
 		var ink_mesh := play.creature.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
 		var ink_set := float(ink_mesh.get_instance_shader_parameter("ink_scale"))
 		play.creature.size = 1.0
-		_check(is_equal_approx(ink_small, Balance.num("ink_small_creature")) and is_equal_approx(ink_set, ink_small) and is_equal_approx(play.creature.ink_scale(), 1.0),
-			"a newborn creature's outline is ink_small_creature as thick (%d%%) as a grown one's" % roundi(ink_small * 100.0))
+		_check(is_equal_approx(ink_small, Creature.START_SIZE) and is_equal_approx(ink_set, ink_small) and is_equal_approx(play.creature.ink_scale(), 1.0),
+			"a creature's outline keeps in proportion to it: a newborn's is %d%% of a grown one's, as it is that big" % roundi(ink_small * 100.0))
 		play.creature.size = beast_size_was
 		play.creature.update_ink_scale()
 		Game.dev_menu = true
@@ -2688,8 +2689,73 @@ func _run() -> void:
 
 	if _runs("3"):
 		_section("3")
-		# 3. The editor: a small map with starts, a cave and trees, saved.
+		# 3a. A new map is empty sky (0.78): islands are put down with Place
+		# island, mini islands with Place mini island.
 		await _open(game, "editor", "", 192)
+		var blank_ed := get_tree().current_scene.get_node("Controller") as EditorMode
+		_check(game.terrain.island.count(1) == 0 and blank_ed.tool == EditorMode.Tool.ISLAND and get_tree().get_nodes_in_group("trees").is_empty()
+			and get_tree().get_nodes_in_group("sky_islands").is_empty() and is_equal_approx(blank_ed.island_diameter, 2.0 * 116.0 * 0.75),
+			"a new editor map is empty sky, with Place island picked at a small island's size (%d m)" % roundi(blank_ed.island_diameter))
+		blank_ed._place_island(Vector3(0, EditorMode.ISLAND_LEVEL, 0))
+		var land_one := game.terrain.island.count(1)
+		var trees_one := get_tree().get_nodes_in_group("trees").size()
+		var rocks_one := get_tree().get_nodes_in_group("rocks").size()
+		var top_one := 0.0
+		for k in game.terrain.heights.size():
+			if game.terrain.island[k] == 1:
+				top_one = maxf(top_one, game.terrain.heights[k])
+		_check(land_one > PI * 87.0 * 87.0 * 0.6 and land_one < PI * 87.0 * 87.0 * 1.02 and trees_one > 20 and rocks_one > 3 and top_one > 8.0,
+			"Place island puts down an island %d m across with hills (up to %.0f m), %d trees and %d rocks" % [roundi(blank_ed.island_diameter), top_one, trees_one, rocks_one])
+		var wheel := InputEventMouseButton.new()
+		wheel.button_index = MOUSE_BUTTON_WHEEL_DOWN
+		wheel.pressed = true
+		wheel.ctrl_pressed = true
+		blank_ed._unhandled_input(wheel)
+		_check(is_equal_approx(blank_ed.island_diameter, 2.0 * 116.0 * 0.75 - 8.0) and is_equal_approx(blank_ed.hud._diameter.value, blank_ed.island_diameter),
+			"Ctrl + wheel changes the island's diameter")
+		blank_ed.hud.island_hills.button_pressed = false
+		blank_ed.hud.island_trees.button_pressed = false
+		blank_ed.hud.island_rocks.button_pressed = false
+		blank_ed._set_island_size(30.0)
+		blank_ed._place_island(Vector3(72, EditorMode.ISLAND_LEVEL, 72))
+		var flat_top := -100.0
+		for z in range(62, 83, 2):
+			for x in range(62, 83, 2):
+				if game.terrain._land(x, z):
+					flat_top = maxf(flat_top, game.terrain.get_height(x, z))
+		await _wait(0.3)
+		_check(game.terrain._land(72, 72) and flat_top < 4.0 and get_tree().get_nodes_in_group("trees").size() == trees_one
+			and get_tree().get_nodes_in_group("rocks").size() == rocks_one and game.terrain._underside != null,
+			"without hills, trees or rocks it is a bare meadow (up to %.1f m), and the islands get their rocky undersides" % flat_top)
+		blank_ed._set_tool(EditorMode.Tool.MINI)
+		blank_ed._set_island_size(20.0)
+		blank_ed._place_mini(Vector3(-70, 30, 80))
+		var minis := get_tree().get_nodes_in_group("sky_islands")
+		var mini := minis[0] as SkyIsland if minis.size() == 1 else null
+		_check(mini != null and is_equal_approx(mini.diameter, 20.0) and is_equal_approx(mini.top_height(-70, 80), 30.0 + 20.0 * SkyIsland.DOME)
+			and mini.top_height(-70, 95) == -INF, "Place mini island puts one down at the height asked for, a grass top to stand on")
+		var ray_hit: Variant = mini.ray_hit(Vector3(-70, 80, 80), Vector3.DOWN) if mini != null else null
+		blank_ed._sky_hit = mini
+		for k in 30:
+			blank_ed._plant_sky_tree(Vector3(-70, 31, 80))
+		blank_ed.brush_radius = 2.0
+		blank_ed._plant_rock(Vector3(-68, mini.top_height(-68, 80), 80))
+		var sky_data := blank_ed.map_data()
+		_check(ray_hit != null and get_tree().get_nodes_in_group("sky_trees").size() > 0 and (sky_data.sky_islands as Array).size() == 1
+			and (sky_data.sky_trees as Array).size() == get_tree().get_nodes_in_group("sky_trees").size() and (sky_data.sky_rocks as Array).size() == 1
+			and get_tree().get_nodes_in_group("trees").size() == trees_one,
+			"trees and rocks can be planted on a mini island, and the map keeps them (%d trees)" % get_tree().get_nodes_in_group("sky_trees").size())
+		blank_ed._begin_undo()
+		blank_ed._remove_mini(mini)
+		await get_tree().process_frame
+		_check(get_tree().get_nodes_in_group("sky_islands").is_empty() and get_tree().get_nodes_in_group("sky_trees").is_empty()
+			and get_tree().get_nodes_in_group("sky_rocks").is_empty(), "removing a mini island takes what is on it too")
+		blank_ed.undo()
+		_check(get_tree().get_nodes_in_group("sky_islands").size() == 1 and get_tree().get_nodes_in_group("sky_trees").size() > 0,
+			"and undo puts it all back")
+		# 3. The editor: a small map with starts, a cave and trees, saved
+		# (from a random island: "Random island").
+		await _open(game, "editor", "", 192, {"random": true})
 		_check(get_tree().current_scene.get_node("Atmosphere").mood_index == 0, "the map editor is always at noon")
 		var editor := get_tree().current_scene.get_node("Controller") as EditorMode
 		_check(editor != null, "editor controller")
@@ -2775,12 +2841,21 @@ func _run() -> void:
 		var ok_shift: bool = is_equal_approx((data_now.heights as PackedFloat32Array)[roundi(probe.y + data_now.size * 0.5) * old_n + roundi(probe.x + data_now.size * 0.5)],
 			(bigger.heights as PackedFloat32Array)[roundi(probe.y + bigger.size * 0.5) * new_n + roundi(probe.x + bigger.size * 0.5)])
 		_check(int(bigger.size) == 192 + 128 and ok_shift, "the map square grows without moving the land")
+		# A mini island with a tree on it goes into the map too.
+		editor._set_tool(EditorMode.Tool.MINI)
+		editor._place_mini(Vector3(0, 40, -70))
+		var test_mini := editor.get_tree().get_nodes_in_group("sky_islands").back() as SkyIsland
+		editor._sky_hit = test_mini
+		for k in 30:
+			editor._plant_sky_tree(Vector3(0, 41, -70))
 		editor._map_name = TEST_MAP
 		path = editor._save()
 		_check(path != "" and FileAccess.file_exists(path), "map saved (%s)" % path)
 		data = MapData.load_map(path)
 		_check(not data.is_empty() and data.size == 192, "map loads back")
 		_check((data.starts as PackedVector2Array).size() == placed, "starts saved")
+		_check((data.sky_islands as Array).size() == get_tree().get_nodes_in_group("sky_islands").size() and (data.sky_trees as Array).size() > 0,
+			"its mini islands are saved, with the tree on one")
 		var listed := MapData.list_maps().filter(func(m: Dictionary) -> bool: return m.path == path)
 		_check(listed.size() == 1, "map is listed in the menu")
 
@@ -2793,6 +2868,9 @@ func _run() -> void:
 		_check(Art.palette_index == 2, "the map is played in its own palette")
 		_check(get_tree().get_nodes_in_group("buildings").is_empty(), "saved map has no buildings")
 		_check(get_tree().get_nodes_in_group("start_markers").size() == placed, "start banners shown")
+		_check(get_tree().get_nodes_in_group("sky_islands").size() == (data.sky_islands as Array).size()
+			and get_tree().get_nodes_in_group("sky_trees").size() == (data.sky_trees as Array).size(),
+			"the map's own mini islands are there, with their trees (%d)" % (data.sky_islands as Array).size())
 		_check(get_tree().get_nodes_in_group("goblins").size() > 0 == (data.caves.size() > 0), "goblins live in the caves")
 		var s0: Vector2 = play._info.starts[0]
 		play._found(Vector3(s0.x, game.terrain.get_height(s0.x, s0.y), s0.y), 0)
@@ -3343,6 +3421,24 @@ func _run() -> void:
 				break
 		_check(fighters.size() == 2 and fighters[0].hp < fighters[0].max_hp and fighters[1].hp < fighters[1].max_hp,
 			"two giants there fight each other (%s)" % env._giants_text().replace("\n", " / "))
+		# Shift-click a giant: Tweak Models' sliders for its look, every one of
+		# its kind here, the game waiting meanwhile.
+		var tweaked_giant := fighters[0] as Creature
+		env.tweak_giant(tweaked_giant)
+		var giant_key := String(tweaked_giant.get_meta("tweak_key", ""))
+		var giant_paused := get_tree().paused and env._tweak.visible and env._tweak._rows.get_child_count() >= 5
+		ModelTweak.set_value(giant_key, "cel", 0.3)
+		ModelTweak.set_value(giant_key, "ink", 0.2)
+		var skin := (tweaked_giant.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).material_override as ShaderMaterial
+		env._tweak.close()
+		var later_giant := env._spawn_giant(String(TestEnvironment.GIANTS.values()[0]), Vector3(0, 0, -30), 0.0)
+		var later_skin := (later_giant.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).material_override as ShaderMaterial
+		_check(giant_paused and not get_tree().paused and skin != null and is_equal_approx(float(skin.get_shader_parameter("cel")), 0.3)
+			and is_equal_approx(float(skin.get_shader_parameter("ink")), 0.2) and later_skin != null
+			and is_equal_approx(float(later_skin.get_shader_parameter("cel")), 0.3) and is_equal_approx(float(later_skin.get_shader_parameter("ink")), 0.2),
+			"shift-clicking a giant in the test environment opens sliders for its cel shading (%s), kept for the next of its kind" % giant_key)
+		ModelTweak._copies.erase(giant_key)
+		ModelTweak._values.erase(giant_key)
 		env._clear_giants()
 		# The game's raven is the two-model one, posed by its clips.
 		var raven := env._spawn_giant("raven", Vector3.ZERO, 0.0) as RavenGiant
@@ -3446,8 +3542,9 @@ func _fireballs() -> int:
 	return n
 
 
-func _open(game: Variant, mode: String, map_path: String, size: int) -> void:
+func _open(game: Variant, mode: String, map_path: String, size: int, options := {}) -> void:
 	game.session = {"mode": mode, "map_path": map_path, "size": size}
+	game.session.merge(options)
 	game.world_seed = 4242 + size
 	game.village = null
 	get_tree().change_scene_to_file(MAIN)

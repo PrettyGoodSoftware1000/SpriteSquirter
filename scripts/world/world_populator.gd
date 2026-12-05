@@ -68,9 +68,19 @@ static func populate_from_map(parent: Node3D, terrain: Terrain, data: Dictionary
 	rng.seed = int(data.seed) + 77
 	for c in data.caves:
 		place_cave(parent, terrain, c.pos, c.facing, rng, false, with_goblins)
-	var sky := RandomNumberGenerator.new()
-	sky.seed = int(data.seed) + 1234
-	_place_sky_islands(parent, sky)
+	# Mini islands (0.78): a map made since keeps its own (and what is planted
+	# on them); an older one gets the random ones it always had.
+	if data.has("sky_islands"):
+		for d: Dictionary in data.sky_islands:
+			parent.add_child(SkyIsland.create(d))
+	else:
+		var sky := RandomNumberGenerator.new()
+		sky.seed = int(data.seed) + 1234
+		_place_sky_islands(parent, sky)
+	for t: Array in data.get("sky_trees", []):
+		spawn_sky_tree(parent, Vector3(t[0], t[1], t[2]), t[3], t[4])
+	for r: Array in data.get("sky_rocks", []):
+		spawn_sky_rock(parent, Vector3(r[0], r[1], r[2]), r[3], r[4])
 
 
 static func _place_villages(parent: Node3D, terrain: Terrain, rng: RandomNumberGenerator) -> void:
@@ -206,6 +216,87 @@ static func spawn_rock(parent: Node3D, terrain: Terrain, x: float, z: float, see
 	return rock
 
 
+## A tree on a mini island (0.78), at `at`. Until creatures and people can
+## get up there (docs/ISLANDS_PLAN.md) it is only to look at: nobody fells
+## it and it does not burn (a ghost, in the "sky_trees" group).
+static func spawn_sky_tree(parent: Node3D, at: Vector3, rot: float, seed_value: int) -> Destructible:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var tree := FloraFactory.create_tree(rng)
+	tree.set_meta("seed", seed_value)
+	tree.is_ghost = true
+	tree.add_to_group("sky_trees")
+	parent.add_child(tree)
+	tree.position = at
+	tree.rotation.y = rot
+	return tree
+
+
+## A boulder on a mini island (0.78), in the "sky_rocks" group (not
+## "rocks": nobody can reach it to break it up yet).
+static func spawn_sky_rock(parent: Node3D, at: Vector3, seed_value: int, scale_value: float) -> MeshInstance3D:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var rock := FloraFactory.create_rock(rng)
+	rock.set_meta("seed", seed_value)
+	rock.add_to_group("sky_rocks")
+	parent.add_child(rock)
+	rock.position = at
+	if scale_value > 0.0:
+		rock.scale = Vector3(scale_value, scale_value * rock.scale.y / rock.scale.x, scale_value)
+	return rock
+
+
+## The map editor's Place island tool (0.78): trees (woods and a few
+## loners, as on a random island) and boulder fields on the island just put
+## down, `radius` round `center`.
+static func populate_island(parent: Node3D, terrain: Terrain, center: Vector2, radius: float, with_trees: bool, with_rocks: bool,
+		rng: RandomNumberGenerator) -> void:
+	var avoid: Array[Vector3] = []
+	if with_rocks:
+		var centres: Array[Vector2] = []
+		var wanted := maxi(1, roundi(7.0 * pow(radius / 116.0, 2.0)))
+		for attempt in wanted * 30:
+			if centres.size() >= wanted:
+				break
+			var c := center + Vector2.from_angle(rng.randf() * TAU) * sqrt(rng.randf()) * maxf(radius - 14.0, radius * 0.5)
+			if not terrain.is_inside(c.x, c.y) or terrain.get_height(c.x, c.y) < 0.8 or terrain.get_normal(c.x, c.y).y < 0.8:
+				continue
+			var near := false
+			for other in centres:
+				near = near or other.distance_to(c) < 30.0
+			if not near:
+				centres.append(c)
+		for c in centres:
+			var spread := rng.randf_range(5.0, 9.0)
+			avoid.append(Vector3(c.x, c.y, spread + 1.5))
+			for k in rng.randi_range(7, 12):
+				var at := c + Vector2.from_angle(rng.randf() * TAU) * sqrt(rng.randf()) * spread
+				var rock_seed := rng.randi()
+				var big := rng.randf_range(1.2, 1.9)
+				if terrain.is_inside(at.x, at.y) and terrain.get_height(at.x, at.y) >= 0.3:
+					var rock := spawn_rock(parent, terrain, at.x, at.y, rock_seed)
+					rock.scale *= big
+	if with_trees:
+		var forest := FastNoiseLite.new()
+		forest.seed = rng.randi()
+		forest.frequency = 0.02
+		var wanted := roundi(TREE_DENSITY * PI * radius * radius * 0.86)
+		var count := 0
+		for attempt in wanted * 16:
+			if count >= wanted:
+				break
+			var at := center + Vector2.from_angle(rng.randf() * TAU) * sqrt(rng.randf()) * radius
+			var tree_seed := rng.randi()
+			var rot := rng.randf() * TAU
+			if not good_tree_spot(terrain, at.x, at.y) or _blocked(avoid, at.x, at.y):
+				continue
+			if forest.get_noise_2d(at.x, at.y) < 0.05 and rng.randf() > 0.06:
+				continue
+			spawn_tree(parent, terrain, at.x, at.y, rot, tree_seed)
+			count += 1
+
+
 ## True where trees grow well: dry, not too high and not too steep.
 static func good_tree_spot(terrain: Terrain, x: float, z: float) -> bool:
 	var h := terrain.get_height(x, z)
@@ -300,33 +391,8 @@ static func _boulder_spot(terrain: Terrain, c: Vector2, others: Array[Vector2], 
 	return true
 
 
-## Little chunks of land hanging in the sky around the main island.
+## Little islands hanging in the sky around the main island (mini islands,
+## SkyIsland, since 0.78).
 static func _place_sky_islands(parent: Node3D, rng: RandomNumberGenerator) -> void:
-	var noise := FastNoiseLite.new()
-	noise.seed = rng.randi()
-	noise.frequency = 0.12
-	for k in 9:
-		var a := TAU * k / 9.0 + rng.randf_range(-0.25, 0.25)
-		var dist := rng.randf_range(150.0, 230.0) * Terrain.SCALE
-		var size := rng.randf_range(6.0, 16.0)
-		var rock := MeshBuilder.new()
-		var under := func(u: float, v: float) -> Vector3:
-			var r := size * pow(1.0 - v, 0.7) * (1.0 + 0.25 * noise.get_noise_2d(u * 40.0, v * 20.0))
-			return Vector3(cos(u * TAU) * r, -size * 1.7 * pow(v, 1.2), sin(u * TAU) * r)
-		rock.add_grid(20, 6, under)
-		var island := MeshInstance3D.new()
-		island.mesh = rock.commit()
-		island.material_override = Art.nature("rock")
-		parent.add_child(island)
-		island.position = Vector3(cos(a) * dist, rng.randf_range(-25.0, 30.0), sin(a) * dist)
-		var turf := MeshBuilder.new()
-		turf.add_blob(Vector3(size * 1.04, size * 0.22, size * 1.04), Transform3D.IDENTITY, noise, 0.2, 6, 20)
-		var top := MeshInstance3D.new()
-		top.mesh = turf.commit()
-		top.material_override = Art.nature("turf")
-		island.add_child(top)
-		for t in rng.randi_range(1, 3):
-			var tree := FloraFactory.create_tree(rng)
-			tree.is_ghost = true
-			island.add_child(tree)
-			tree.position = Vector3(rng.randf_range(-0.5, 0.5) * size, size * 0.15, rng.randf_range(-0.5, 0.5) * size)
+	for spec: Dictionary in SkyIsland.random_specs(rng):
+		parent.add_child(SkyIsland.create(spec))

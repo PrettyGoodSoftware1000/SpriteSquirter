@@ -10,6 +10,9 @@ extends PanelContainer
 ## tweaked: see apply()). The game is paused while the panel is open; the
 ## camera still moves. Changes last for the game, not in a save; Copy puts
 ## the numbers on the clipboard.
+##
+## (0.78) It opens on a creature too: shift-click a giant in the test
+## environment (open_on()); every giant of that kind there changes.
 
 ## [id, label, lowest, highest, step]. "outline" is the width of the ink
 ## outline (the material's next pass); "roughness" is a Vibrant model's
@@ -40,10 +43,14 @@ const DEFAULTS := {"cel": 1.0, "halftone": 1.0, "ink_edges": 0.0, "ink": 0.8, "i
 	"posterize": 0.0, "detail": 0.0, "saturate": 1.0, "brighten": 1.0, "contrast": 1.15, "metal": 0.25, "shine": 0.25,
 	"min_roughness": 0.55, "width": 1.0}
 
-## kind -> {a material it was built with: the copy the sliders change}.
+## key -> {a material it was built with: the copy the sliders change}. A
+## building's key is its kind; a giant's "creature:<what it is>".
 static var _copies := {}
+## key -> {slider id: the value it was set to}, so a model made later with
+## materials of its own (each creature has its own) gets them too.
+static var _values := {}
 
-## The kind being tweaked, and what it is called.
+## The key (a building's kind) being tweaked.
 var kind := ""
 var _title: Label
 var _rows: VBoxContainer
@@ -87,15 +94,24 @@ func _init() -> void:
 
 ## Opens the panel for building `b`'s kind, and pauses the game.
 func open(b: Node3D) -> void:
-	kind = String(b.get_meta("kind", ""))
-	if kind == "":
+	var of_kind := String(b.get_meta("kind", ""))
+	if of_kind == "":
 		return
-	var map: Dictionary = _copies.get_or_add(kind, {})
+	var nodes: Array[Node] = [b]
 	for node in get_tree().get_nodes_in_group("buildings"):
-		if String(node.get_meta("kind", "")) == kind:
-			_swap(node, map, true)
-	_swap(b, map, true)
-	_title.text = "%s  (every one)" % BuildingCatalog.title(kind)
+		if String(node.get_meta("kind", "")) == of_kind:
+			nodes.append(node)
+	open_on(of_kind, "%s  (every one)" % BuildingCatalog.title(of_kind), nodes)
+
+
+## Opens the panel for `nodes` (every model the sliders change, which share
+## the key `key`), titled `title`, and pauses the game.
+func open_on(key: String, title: String, nodes: Array[Node]) -> void:
+	kind = key
+	var map: Dictionary = _copies.get_or_add(kind, {})
+	for node in nodes:
+		_swap(node, map, true)
+	_title.text = title
 	position = Vector2(beside.get_global_rect().end.x + 8.0 if beside != null else 10.0, 10.0)
 	_build_rows()
 	_note.text = ""
@@ -176,6 +192,7 @@ static func materials(of_kind: String) -> Array[Material]:
 
 ## Sets slider `id` to `v` on every one of `of_kind`'s materials that has it.
 static func set_value(of_kind: String, id: String, v: float) -> void:
+	(_values.get_or_add(of_kind, {}) as Dictionary)[id] = v
 	for m in materials(of_kind):
 		_set_on(m, id, v)
 
@@ -238,9 +255,22 @@ static func _param(m: ShaderMaterial, uniform_name: String) -> Variant:
 ## Building `b` (just made by BuildingFactory) wears its kind's tweaked
 ## materials, if its kind has been tweaked.
 static func apply(b: Node) -> void:
-	var of_kind := String(b.get_meta("kind", ""))
-	if _copies.has(of_kind):
-		_swap(b, _copies[of_kind], false)
+	apply_key(b, String(b.get_meta("kind", "")))
+
+
+## `node` wears the tweaked materials of key `key`, if it has been tweaked.
+static func apply_key(node: Node, key: String) -> void:
+	if not _copies.has(key):
+		return
+	var map: Dictionary = _copies[key]
+	var before := map.size()
+	_swap(node, map, true)
+	if map.size() > before:
+		# (Copies of materials of its own: the sliders' values go on them.)
+		var values: Dictionary = _values.get(key, {})
+		for m: Material in map.values().slice(before):
+			for id: String in values:
+				_set_on(m, id, values[id])
 
 
 ## Puts on every mesh of `node` the copy in `map` of each material it wears
@@ -284,6 +314,7 @@ func _reset() -> void:
 			var v: Variant = value_of(original, s[0])
 			if v != null:
 				_set_on(map[original], s[0], float(v))
+	_values.erase(kind)
 	_build_rows()
 	_note.text = "Back to how it was built."
 

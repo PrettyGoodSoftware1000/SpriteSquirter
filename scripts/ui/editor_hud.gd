@@ -7,12 +7,15 @@ signal tool_selected(tool: int)
 signal save_requested
 signal play_requested
 signal menu_requested
-signal new_requested(size: int)
+signal new_requested(size: int, random: bool)
+## The Place island / Place mini island tools' numbers, typed in.
+signal island_size_typed(diameter: float)
+signal island_height_typed(height: float)
 signal name_changed(text: String)
 signal expand_requested
 signal palette_selected(index: int)
 
-const HELP := "WASD pan   Q/E rotate   Wheel zoom   Middle-drag tilt   1-9, 0 tools   Ctrl+wheel brush size   R turn cave   Ctrl+S save"
+const HELP := "WASD pan   Q/E rotate   Wheel zoom   Middle-drag tilt   1-9, 0 tools   Ctrl+wheel brush or island size   Shift+drag mini island height   R turn cave   Ctrl+S save"
 
 var _name_edit: LineEdit
 var _size_label: Label
@@ -24,6 +27,17 @@ var _status: Label
 var _expand_panel: PanelContainer
 var _expand_label: Label
 var _palette_buttons: Array[Button] = []
+## The island tools' options (0.78): shown while Place island or Place mini
+## island is picked.
+var _island_box: VBoxContainer
+var island_hills: CheckBox
+var island_trees: CheckBox
+var island_rocks: CheckBox
+var _island_checks: HBoxContainer
+var _diameter: SpinBox
+var _height_row: HBoxContainer
+var _height: SpinBox
+var _random_check: CheckBox
 
 
 func _ready() -> void:
@@ -77,6 +91,7 @@ func _ready() -> void:
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_hint.custom_minimum_size = Vector2(380, 44)
 	box.add_child(_hint)
+	_build_island_options(box)
 	_brush = Label.new()
 	box.add_child(_brush)
 	_counts = Label.new()
@@ -111,14 +126,20 @@ func _ready() -> void:
 	menu.pressed.connect(func() -> void: menu_requested.emit())
 	actions.add_child(menu)
 
-	box.add_child(_heading("Start a new blank map"))
+	box.add_child(_heading("Start a new map"))
 	var sizes := HBoxContainer.new()
 	box.add_child(sizes)
 	for k in Terrain.SIZES.size():
 		var size: int = Terrain.SIZES[k]
 		var b := _button("%s %d m" % [Terrain.SIZE_NAMES[k], size])
-		b.pressed.connect(func() -> void: new_requested.emit(size))
+		b.tooltip_text = "A new map of this size: empty sky (or a random island)."
+		b.pressed.connect(func() -> void: new_requested.emit(size, _random_check.button_pressed))
 		sizes.add_child(b)
+	_random_check = CheckBox.new()
+	_random_check.text = "Random island"
+	_random_check.tooltip_text = "Start the new map from a random island, with trees and rocks, instead of empty sky."
+	_random_check.focus_mode = Control.FOCUS_NONE
+	sizes.add_child(_random_check)
 
 	_status = Label.new()
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -164,6 +185,89 @@ func _ready() -> void:
 	help_panel.add_child(help)
 
 
+## The Place island tool's checkboxes and diameter, and the Place mini
+## island tool's diameter and height.
+func _build_island_options(box: VBoxContainer) -> void:
+	_island_box = VBoxContainer.new()
+	_island_box.add_theme_constant_override("separation", 4)
+	_island_box.visible = false
+	box.add_child(_island_box)
+	_island_checks = HBoxContainer.new()
+	_island_box.add_child(_island_checks)
+	island_hills = _check("Generate hills", "Hills and plains like a random island's. Off: a low, almost flat meadow.")
+	island_trees = _check("Generate trees", "Woods and lone trees on it, as on a random island.")
+	island_rocks = _check("Generate rocks", "Boulder fields on it (villagers break them up for stone).")
+	for c in [island_hills, island_trees, island_rocks]:
+		_island_checks.add_child(c)
+	var size_row := HBoxContainer.new()
+	_island_box.add_child(size_row)
+	var size_label := Label.new()
+	size_label.text = "Diameter (m)"
+	size_label.custom_minimum_size.x = 110
+	size_row.add_child(size_label)
+	_diameter = SpinBox.new()
+	_diameter.step = 1.0
+	_diameter.custom_minimum_size.x = 110
+	_diameter.value_changed.connect(func(v: float) -> void: island_size_typed.emit(v))
+	_diameter.get_line_edit().text_submitted.connect(func(_t: String) -> void: _diameter.get_line_edit().release_focus())
+	size_row.add_child(_diameter)
+	var size_tip := Label.new()
+	size_tip.text = "Ctrl + wheel"
+	size_tip.modulate = Color(1, 1, 1, 0.6)
+	size_row.add_child(size_tip)
+	_height_row = HBoxContainer.new()
+	_island_box.add_child(_height_row)
+	var height_label := Label.new()
+	height_label.text = "Height (m)"
+	height_label.custom_minimum_size.x = 110
+	_height_row.add_child(height_label)
+	_height = SpinBox.new()
+	_height.min_value = -40.0
+	_height.max_value = 120.0
+	_height.step = 0.5
+	_height.custom_minimum_size.x = 110
+	_height.value_changed.connect(func(v: float) -> void: island_height_typed.emit(v))
+	_height.get_line_edit().text_submitted.connect(func(_t: String) -> void: _height.get_line_edit().release_focus())
+	_height_row.add_child(_height)
+	var height_tip := Label.new()
+	height_tip.text = "Shift + drag"
+	height_tip.modulate = Color(1, 1, 1, 0.6)
+	_height_row.add_child(height_tip)
+
+
+func _check(text: String, tip: String) -> CheckBox:
+	var c := CheckBox.new()
+	c.text = text
+	c.tooltip_text = tip
+	c.button_pressed = true
+	c.focus_mode = Control.FOCUS_NONE
+	return c
+
+
+## Shows the island options for `tool` ("island", "mini" or "" for none),
+## with the diameter (`lo`..`hi`) and height.
+func show_island_options(tool: String, diameter: float, lo: float, hi: float, height: float) -> void:
+	_island_box.visible = tool != ""
+	_brush.visible = tool == ""
+	_island_checks.visible = tool == "island"
+	_height_row.visible = tool == "mini"
+	# (Quietly: a new range would otherwise clamp the value and report it as typed.)
+	_diameter.set_block_signals(true)
+	_diameter.min_value = lo
+	_diameter.max_value = hi
+	_diameter.value = diameter
+	_diameter.set_block_signals(false)
+	_height.set_value_no_signal(height)
+
+
+func set_island_diameter(diameter: float) -> void:
+	_diameter.set_value_no_signal(diameter)
+
+
+func set_island_height(height: float) -> void:
+	_height.set_value_no_signal(height)
+
+
 func _heading(text: String) -> Label:
 	var label := Label.new()
 	label.text = text
@@ -199,8 +303,8 @@ func set_palette(index: int) -> void:
 		_palette_buttons[k].set_pressed_no_signal(k == index)
 
 
-func set_counts(starts: int, caves: int, trees: int, rocks: int) -> void:
-	_counts.text = "Start locations %d/%d   Caves %d   Trees %d   Rocks %d" % [starts, MapData.MAX_STARTS, caves, trees, rocks]
+func set_counts(starts: int, caves: int, trees: int, rocks: int, minis := 0) -> void:
+	_counts.text = "Start locations %d/%d   Caves %d   Trees %d   Rocks %d   Mini islands %d" % [starts, MapData.MAX_STARTS, caves, trees, rocks, minis]
 
 
 func ask_expand(size: int, bigger: int) -> void:

@@ -286,6 +286,23 @@ static func _world(play: PlayMode, caves: Array[Node3D]) -> Dictionary:
 			continue
 		trees.append([tr.global_position.x, tr.global_position.z, tr.rotation.y, int(tr.get_meta("seed"))])
 	out["trees"] = trees
+	# Mini islands and what is on them (0.78).
+	var minis := []
+	for node in play.get_tree().get_nodes_in_group("sky_islands"):
+		var mini := node as SkyIsland
+		var p := mini.global_position
+		minis.append({"pos": [p.x, p.y, p.z], "diameter": mini.diameter, "seed": mini.seed_value, "decor_trees": mini.decor_trees})
+	out["sky_islands"] = minis
+	var sky_trees := []
+	for node in play.get_tree().get_nodes_in_group("sky_trees"):
+		var n := node as Node3D
+		sky_trees.append([n.global_position.x, n.global_position.y, n.global_position.z, n.rotation.y, int(n.get_meta("seed", 0))])
+	out["sky_trees"] = sky_trees
+	var sky_rocks := []
+	for node in play.get_tree().get_nodes_in_group("sky_rocks"):
+		var n := node as Node3D
+		sky_rocks.append([n.global_position.x, n.global_position.y, n.global_position.z, int(n.get_meta("seed", 0)), n.scale.x])
+	out["sky_rocks"] = sky_rocks
 	var rocks := []
 	for node in play.get_tree().get_nodes_in_group("rocks"):
 		var r := node as Node3D
@@ -329,6 +346,20 @@ static func _world_from(w: Dictionary) -> Dictionary:
 		for p: Array in river:
 			points.append(Vector2(p[0], p[1]))
 		(map.rivers as Array).append(points)
+	if w.has("sky_islands"):
+		var minis: Array = []
+		for m: Dictionary in w.sky_islands:
+			minis.append({"pos": Vector3(m.pos[0], m.pos[1], m.pos[2]), "diameter": float(m.diameter), "seed": int(m.seed),
+				"decor_trees": int(m.get("decor_trees", 0))})
+		map["sky_islands"] = minis
+		var sky_trees: Array = []
+		for t: Array in w.get("sky_trees", []):
+			sky_trees.append([float(t[0]), float(t[1]), float(t[2]), float(t[3]), int(t[4])])
+		map["sky_trees"] = sky_trees
+		var sky_rocks: Array = []
+		for r: Array in w.get("sky_rocks", []):
+			sky_rocks.append([float(r[0]), float(r[1]), float(r[2]), int(r[3]), float(r[4])])
+		map["sky_rocks"] = sky_rocks
 	for t: Array in w.get("trees", []):
 		(map.trees as Array).append([float(t[0]), float(t[1]), float(t[2]), int(t[3])])
 	for r: Array in w.get("rocks", []):

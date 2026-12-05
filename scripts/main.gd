@@ -67,8 +67,13 @@ func _ready() -> void:
 		info = {"name": map.name, "starts": map.starts, "caves": map.caves, "paths": map.get("paths", []), "from_map": true, "path": Game.session.map_path,
 			"unsaved": not Game.session.get("map_data", {}).is_empty()}
 	elif mode == "editor":
-		terrain.generate(Game.world_seed, false)
-		WorldPopulator.populate_nature(self, terrain, Game.world_seed)
+		# A new map is empty sky (0.78), or a random island if asked for.
+		if Game.session.get("random", false):
+			terrain.generate(Game.world_seed, false)
+			WorldPopulator.populate_nature(self, terrain, Game.world_seed)
+		else:
+			terrain.generate_blank()
+			info["blank"] = true
 		info.name = ""
 	else:
 		terrain.generate(Game.world_seed, true)

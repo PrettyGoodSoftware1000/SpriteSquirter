@@ -10,6 +10,10 @@ extends RefCounted
 ##   starts: PackedVector2Array      (start locations the player picks from)
 ##   caves:  [{pos: Vector2, facing: float}]
 ##   trees:  [[x, z, rotation, seed]]  rocks: [[x, z, seed]]
+##   sky_islands: [SkyIsland.to_data()]  (mini islands, 0.78; a map
+##                without it gets the random ones older maps had)
+##   sky_trees: [[x, y, z, rotation, seed]]  sky_rocks: [[x, y, z, seed, scale]]
+##                (trees and rocks on the mini islands)
 ## Maps never contain buildings: the player's villagers build those.
 
 const DIR := "user://maps/"

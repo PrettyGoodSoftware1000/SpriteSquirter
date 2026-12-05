@@ -5,18 +5,22 @@ extends Node3D
 ## trees and rocks, then save the map for play.
 ## Maps never get buildings: villagers build those during the game.
 ##
-## A new map starts from a random island of the chosen size without
-## villages; a saved map is loaded as it was left. The map also keeps the
-## nature palette chosen here, and is played in it.
+## A new map starts as empty sky (0.78; or, with "Random island", from a
+## random island of the chosen size without villages): put islands down
+## with Place island (hills, trees and rocks as you choose, any diameter)
+## and mini islands with Place mini island (any size, at any height, a
+## plain grass top to plant trees and rocks on). A saved map is loaded as
+## it was left. The map also keeps the nature palette chosen here, and is
+## played in it.
 ##
 ## Ctrl + mouse wheel changes the brush size, and Ctrl+Z undoes the last
 ## change (each click or stroke is one change; see _begin_undo()).
 
-enum Tool { RAISE, LOWER, FLATTEN, SMOOTH, LAND, SAND, GRASS, WATER, START, CAVE, TREES, ROCKS, ERASE, CUT, PATH }
+enum Tool { RAISE, LOWER, FLATTEN, SMOOTH, LAND, SAND, GRASS, WATER, START, CAVE, TREES, ROCKS, ERASE, CUT, PATH, ISLAND, MINI }
 
 ## Keys 1-9 and 0 pick the first ten tools.
 const TOOL_NAMES := ["Raise", "Lower", "Flatten", "Smooth", "Expand island", "Sand", "Grass", "Water",
-	"Start location", "Gooblin cave", "Trees", "Rocks", "Erase", "Cut cliff", "Gooblin path"]
+	"Start location", "Gooblin cave", "Trees", "Rocks", "Erase", "Cut cliff", "Gooblin path", "Place island", "Place mini island"]
 const TOOL_HINTS := [
 	"Hold left mouse to raise the ground.",
 	"Hold left mouse to dig the ground down. Water next to it flows in.",
@@ -33,7 +37,17 @@ const TOOL_HINTS := [
 	"Hold left mouse to remove trees, rocks, start locations and caves inside the brush.",
 	"Click on low ground and drag into a hill: everything under the brush is sliced down to the height where you clicked, leaving a sheer cliff nobody can climb.",
 	"Draw the way the gooblins take: hold left mouse from a gooblin cave and drag to a start location (or the other way). A cave and a start can have several paths. Right-click (or Shift+click) a path to remove it.",
+	"Click to put down a floating island, the size of the outline (Ctrl + wheel or type the diameter). Generate hills, trees and rocks as you like. Land already there stays.",
+	"Click to put down a mini island, its top at the height shown: type it, or hold Shift, press the mouse and drag up or down (it is put down when you let go). Ctrl + wheel or type its diameter. Plant trees and rocks on it with those tools. Right-click one to remove it.",
 ]
+## The Place island tool's diameter: at first a small island's (Terrain
+## ISLAND_RADIUS on a small map), and as small as it can be.
+const ISLAND_DEFAULT := 174.0
+const ISLAND_MIN := 30.0
+## The height a Place island island's ground starts at (as a random one's rim).
+const ISLAND_LEVEL := 2.4
+## How far a mini island rises (metres) for each pixel of a Shift drag.
+const HEIGHT_PER_PIXEL := 0.15
 ## The colours of the goblin paths, in turn.
 const PATH_COLORS := [Color(1.0, 0.3, 0.25), Color(0.3, 0.7, 1.0), Color(1.0, 0.85, 0.2), Color(0.5, 1.0, 0.4), Color(1.0, 0.45, 0.9),
 	Color(0.3, 1.0, 0.9), Color(1.0, 0.6, 0.2), Color(0.7, 0.5, 1.0)]
@@ -83,6 +97,16 @@ var _undo: Array[Dictionary] = []
 var _pending_undo := {}
 ## True while an undo puts the map back (which is not itself a change).
 var _restoring := false
+## The island tools (0.78): the next island's and mini island's diameter,
+## the mini island's height, its ghost, and a Shift drag of its height
+## (where it started: the mouse's y, the height, and the spot).
+var island_diameter := ISLAND_DEFAULT
+var mini_diameter := SkyIsland.DEFAULT_DIAMETER
+var mini_height := 25.0
+var _mini_ghost: SkyIsland
+var _height_drag: Variant = null
+## The mini island under the mouse (planting trees and rocks on it), or null.
+var _sky_hit: SkyIsland
 
 
 func setup(info: Dictionary) -> void:
@@ -122,7 +146,9 @@ func _ready() -> void:
 	hud.save_requested.connect(_save)
 	hud.play_requested.connect(_play)
 	hud.menu_requested.connect(_leave.bind("menu", Terrain.SIZE))
-	hud.new_requested.connect(func(size: int) -> void: _leave("editor", size))
+	hud.new_requested.connect(func(size: int, random: bool) -> void: _leave("editor", size, random))
+	hud.island_size_typed.connect(func(v: float) -> void: _set_island_size(v))
+	hud.island_height_typed.connect(func(v: float) -> void: mini_height = v)
 	hud.name_changed.connect(func(text: String) -> void:
 		_map_name = text
 		_confirm = "")
@@ -139,14 +165,25 @@ func _ready() -> void:
 			_keep_undo())
 	Game.camera_rig.set_zoom(150.0 * Terrain.SCALE, true)
 	_set_tool(Tool.START)
+	if _info.get("blank", false):
+		# Empty sky: the first thing to do is put down an island.
+		_set_tool(Tool.ISLAND)
+		hud.set_status("Empty sky. Put down the first island with Place island (or pick Random island and start a new map).")
 	_update_counts()
 
 
 func _process(delta: float) -> void:
 	var mouse := get_viewport().get_mouse_position()
 	_cursor_hit = Game.pick_ground(mouse)
+	_sky_hit = null
 	if tool == Tool.LAND and (_cursor_hit == null or not Game.terrain._land((_cursor_hit as Vector3).x, (_cursor_hit as Vector3).z)):
-		_cursor_hit = _sky_hit(mouse, _land_height)
+		_cursor_hit = _plane_hit(mouse, _land_height)
+	elif tool == Tool.ISLAND:
+		_cursor_hit = _plane_hit(mouse, ISLAND_LEVEL)
+	elif tool == Tool.MINI:
+		_cursor_hit = _mini_spot(mouse)
+	elif tool in [Tool.TREES, Tool.ROCKS, Tool.ERASE]:
+		_pick_sky_island(mouse)
 	_painting = _painting and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 	if _drawing and not _painting:
 		_finish_path()
@@ -181,6 +218,14 @@ func _unhandled_input(event: InputEvent) -> void:
 					undo()
 		return
 	var button := event as InputEventMouseButton
+	if button and button.pressed and button.ctrl_pressed and tool in [Tool.ISLAND, Tool.MINI] \
+			and (button.button_index == MOUSE_BUTTON_WHEEL_UP or button.button_index == MOUSE_BUTTON_WHEEL_DOWN):
+		# Ctrl + wheel: the island's diameter.
+		var up := button.button_index == MOUSE_BUTTON_WHEEL_UP
+		var step := 8.0 if tool == Tool.ISLAND else 2.0
+		_set_island_size((island_diameter if tool == Tool.ISLAND else mini_diameter) + (step if up else -step))
+		get_viewport().set_input_as_handled()
+		return
 	if button and button.pressed and button.ctrl_pressed \
 			and (button.button_index == MOUSE_BUTTON_WHEEL_UP or button.button_index == MOUSE_BUTTON_WHEEL_DOWN):
 		# Ctrl + wheel changes the brush size (the camera leaves it alone).
@@ -198,6 +243,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		# Right-click a goblin path to remove it.
 		_begin_undo()
 		_remove_path(_cursor_hit)
+	elif button and button.pressed and button.button_index == MOUSE_BUTTON_RIGHT and tool == Tool.MINI:
+		# Right-click a mini island to remove it (and what is on it).
+		_pick_sky_island(get_viewport().get_mouse_position())
+		if _sky_hit != null:
+			_begin_undo()
+			_remove_mini(_sky_hit)
 
 
 func _set_tool(t: Tool) -> void:
@@ -221,6 +272,24 @@ func _set_tool(t: Tool) -> void:
 	elif t != Tool.CAVE and _cave_ghost != null:
 		_cave_ghost.queue_free()
 		_cave_ghost = null
+	if t == Tool.MINI and _mini_ghost == null:
+		_mini_ghost = SkyIsland.new()
+		_mini_ghost.diameter = mini_diameter
+		_mini_ghost.seed_value = 7
+		_mini_ghost.ready.connect(func() -> void: _mini_ghost.build(_ghost_material))
+		add_child(_mini_ghost)
+		_mini_ghost.remove_from_group("sky_islands")
+	elif t != Tool.MINI and _mini_ghost != null:
+		_mini_ghost.queue_free()
+		_mini_ghost = null
+	_height_drag = null
+	match t:
+		Tool.ISLAND:
+			hud.show_island_options("island", island_diameter, ISLAND_MIN, _island_max(), mini_height)
+		Tool.MINI:
+			hud.show_island_options("mini", mini_diameter, SkyIsland.MIN_DIAMETER, SkyIsland.MAX_DIAMETER, mini_height)
+		_:
+			hud.show_island_options("", 0.0, 0.0, 1.0, 0.0)
 
 
 func _on_click(p: Vector3) -> void:
@@ -230,6 +299,14 @@ func _on_click(p: Vector3) -> void:
 			_place_start(p)
 		Tool.CAVE:
 			_place_cave(p)
+		Tool.ISLAND:
+			_place_island(p)
+		Tool.MINI:
+			if Input.is_key_pressed(KEY_SHIFT):
+				# Shift + drag: up or down first, put down on letting go.
+				_height_drag = [get_viewport().get_mouse_position().y, mini_height, p]
+			else:
+				_place_mini(p)
 		_:
 			_painting = true
 			_flatten_height = p.y
@@ -380,9 +457,124 @@ func _draw_paths() -> void:
 		_path_mesh.surface_end()
 
 
+# --- Islands and mini islands (0.78) ----------------------------------------------
+
+func _island_max() -> float:
+	return float(Terrain.SIZE - Terrain.EDGE_MARGIN * 2)
+
+
+## The Place island or Place mini island tool's diameter (typed, or Ctrl + wheel).
+func _set_island_size(v: float) -> void:
+	if tool == Tool.ISLAND:
+		island_diameter = clampf(roundf(v), ISLAND_MIN, _island_max())
+		hud.set_island_diameter(island_diameter)
+	elif tool == Tool.MINI:
+		mini_diameter = clampf(roundf(v), SkyIsland.MIN_DIAMETER, SkyIsland.MAX_DIAMETER)
+		hud.set_island_diameter(mini_diameter)
+		if _mini_ghost != null:
+			_mini_ghost.diameter = mini_diameter
+			_mini_ghost.build(_ghost_material)
+
+
+## Puts down an island at `p` (Place island): its ground, then trees and
+## rocks on it as the checkboxes say.
+func _place_island(p: Vector3) -> void:
+	var c := Vector2(p.x, p.z)
+	var radius := island_diameter * 0.5
+	var seed_value := _rng.randi()
+	var land_before := _land_count()
+	var hit_edge := Game.terrain.stamp_island(c, radius, hud.island_hills.button_pressed, seed_value)
+	if _land_count() == land_before:
+		hud.set_status("There is land all over that spot already.")
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value + 99
+	WorldPopulator.populate_island(Game.world_root, Game.terrain, c, radius, hud.island_trees.button_pressed,
+		hud.island_rocks.button_pressed, rng)
+	_changed()
+	hud.set_status("Island put down (%d m across). Put down another, or shape it with the other tools." % roundi(island_diameter))
+	if hit_edge:
+		_ask_expand()
+
+
+func _land_count() -> int:
+	return Game.terrain.island.count(1)
+
+
+## Where a mini island would go: the mouse ray at its height, or (Shift +
+## drag) the spot the drag began, raised or lowered as the mouse moves; let
+## go, and it is put down there.
+func _mini_spot(mouse: Vector2) -> Variant:
+	if _height_drag != null:
+		var drag: Array = _height_drag
+		mini_height = clampf(roundf((float(drag[1]) + (float(drag[0]) - mouse.y) * HEIGHT_PER_PIXEL) * 2.0) * 0.5, -40.0, 120.0)
+		hud.set_island_height(mini_height)
+		var spot: Vector3 = drag[2]
+		spot.y = mini_height
+		if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+			_height_drag = null
+			_place_mini(spot)
+		return spot
+	return _plane_hit(mouse, mini_height)
+
+
+func _place_mini(p: Vector3) -> void:
+	var limit := Terrain.HALF + 60.0
+	if absf(p.x) > limit or absf(p.z) > limit:
+		hud.set_status("That is too far out from the map.")
+		return
+	var mini := SkyIsland.create({"pos": p, "diameter": mini_diameter, "seed": _rng.randi()})
+	Game.world_root.add_child(mini)
+	_changed()
+	hud.set_status("Mini island put down (%d m across, its top at %s m)." % [roundi(mini_diameter), str(snappedf(p.y, 0.5))])
+
+
+## Removes mini island `mini` and the trees and rocks on it.
+func _remove_mini(mini: SkyIsland) -> void:
+	for group in ["sky_trees", "sky_rocks"]:
+		for node in get_tree().get_nodes_in_group(group):
+			var n := node as Node3D
+			if absf(mini.top_height(n.global_position.x, n.global_position.z) - n.global_position.y) < 1.5:
+				_remove(n)
+	_remove(mini)
+	_sky_hit = null
+	_changed()
+	hud.set_status("Mini island removed.")
+
+
+## Which mini island the mouse is over (nearer than the ground), into
+## _sky_hit, and the spot on it into _cursor_hit.
+func _pick_sky_island(mouse: Vector2) -> void:
+	_sky_hit = null
+	var cam := Game.camera_rig.camera
+	var from := cam.project_ray_origin(mouse)
+	var dir := cam.project_ray_normal(mouse)
+	var best := from.distance_to(_cursor_hit) if _cursor_hit != null else INF
+	for node in get_tree().get_nodes_in_group("sky_islands"):
+		var mini := node as SkyIsland
+		var hit: Variant = mini.ray_hit(from, dir)
+		if hit != null and from.distance_to(hit) < best:
+			best = from.distance_to(hit)
+			_sky_hit = mini
+			_cursor_hit = hit
+
+
+## A tree somewhere in the brush on mini island _sky_hit.
+func _plant_sky_tree(center: Vector3) -> void:
+	var at := Vector2(center.x, center.z) + Vector2.from_angle(_rng.randf() * TAU) * sqrt(_rng.randf()) * brush_radius
+	var y := _sky_hit.top_height(at.x, at.y)
+	if y == -INF or _sky_hit.top_height(at.x, at.y + 1.5) == -INF or _sky_hit.top_height(at.x + 1.5, at.y) == -INF:
+		return
+	for node in get_tree().get_nodes_in_group("sky_trees"):
+		if (node as Node3D).global_position.distance_to(Vector3(at.x, y, at.y)) < 2.6:
+			return
+	WorldPopulator.spawn_sky_tree(Game.world_root, Vector3(at.x, y, at.y), _rng.randf() * TAU, _rng.randi())
+	_changed()
+
+
 ## Where the mouse ray meets the flat plane at `height`, for growing land
 ## out over the sky.
-func _sky_hit(mouse: Vector2, height: float) -> Variant:
+func _plane_hit(mouse: Vector2, height: float) -> Variant:
 	var cam := Game.camera_rig.camera
 	var from := cam.project_ray_origin(mouse)
 	var dir := cam.project_ray_normal(mouse)
@@ -451,6 +643,9 @@ func _spot_problem(p: Vector3) -> String:
 
 
 func _plant_tree(center: Vector3) -> void:
+	if _sky_hit != null:
+		_plant_sky_tree(center)
+		return
 	var a := _rng.randf() * TAU
 	var d := sqrt(_rng.randf()) * brush_radius
 	var x := center.x + cos(a) * d
@@ -465,6 +660,11 @@ func _plant_tree(center: Vector3) -> void:
 
 
 func _plant_rock(p: Vector3) -> void:
+	if _sky_hit != null:
+		if _sky_hit.top_height(p.x, p.z) > -INF:
+			WorldPopulator.spawn_sky_rock(Game.world_root, p, _rng.randi(), 0.0)
+			_changed()
+		return
 	# Rocks may sit on shores and riverbeds, but not out in the void.
 	if not Game.terrain.is_inside(p.x, p.z) or Game.terrain.get_height(p.x, p.z) < -0.5:
 		return
@@ -474,10 +674,14 @@ func _plant_rock(p: Vector3) -> void:
 
 func _erase(p: Vector3) -> void:
 	var removed := false
-	for group in ["trees", "rocks", "start_markers", "caves"]:
+	for group in ["trees", "rocks", "start_markers", "caves", "sky_trees", "sky_rocks"]:
+		var up_there := String(group).begins_with("sky_")
+		if up_there != (_sky_hit != null):
+			# (Over a mini island the brush clears it, not the ground below.)
+			continue
 		for node in get_tree().get_nodes_in_group(group):
 			var n := node as Node3D
-			if _flat(n.global_position, p) < brush_radius:
+			if _flat(n.global_position, p) < brush_radius and (not up_there or absf(n.global_position.y - p.y) < 4.0):
 				_remove(n)
 				removed = true
 	if removed:
@@ -549,10 +753,16 @@ func undo() -> void:
 	var data: Dictionary = _undo.pop_back()
 	_restoring = true
 	Game.terrain.restore_layers(data)
-	for group in ["trees", "rocks", "start_markers", "caves"]:
+	for group in ["trees", "rocks", "start_markers", "caves", "sky_islands", "sky_trees", "sky_rocks"]:
 		for node in get_tree().get_nodes_in_group(group):
 			_remove(node)
 	var root := Game.world_root
+	for d: Dictionary in data.get("sky_islands", []):
+		root.add_child(SkyIsland.create(d))
+	for t: Array in data.get("sky_trees", []):
+		WorldPopulator.spawn_sky_tree(root, Vector3(t[0], t[1], t[2]), t[3], t[4])
+	for r: Array in data.get("sky_rocks", []):
+		WorldPopulator.spawn_sky_rock(root, Vector3(r[0], r[1], r[2]), r[3], r[4])
 	for t in data.trees:
 		WorldPopulator.spawn_tree(root, Game.terrain, t[0], t[1], t[2], t[3])
 	for r in data.rocks:
@@ -586,7 +796,8 @@ func _set_palette(index: int) -> void:
 func _update_counts() -> void:
 	var tree := get_tree()
 	hud.set_counts(tree.get_nodes_in_group("start_markers").size(), tree.get_nodes_in_group("caves").size(),
-		tree.get_nodes_in_group("trees").size(), tree.get_nodes_in_group("rocks").size())
+		tree.get_nodes_in_group("trees").size() + tree.get_nodes_in_group("sky_trees").size(),
+		tree.get_nodes_in_group("rocks").size() + tree.get_nodes_in_group("sky_rocks").size(), tree.get_nodes_in_group("sky_islands").size())
 
 
 func _update_preview() -> void:
@@ -595,11 +806,27 @@ func _update_preview() -> void:
 		if _cursor_hit != null:
 			_cave_ghost.global_position = _cursor_hit
 			_cave_ghost.rotation.y = _cave_facing
+	if _mini_ghost != null:
+		_mini_ghost.visible = _cursor_hit != null
+		if _cursor_hit != null:
+			_mini_ghost.global_position = _cursor_hit
 	if _cursor_hit == null:
 		_ring.clear()
 		return
 	var c: Vector3 = _cursor_hit
+	if _sky_hit != null and tool in [Tool.TREES, Tool.ROCKS, Tool.ERASE]:
+		_ring.draw(c, [1.5 if tool == Tool.ROCKS else brush_radius], Color(0.6, 1.0, 0.9), c.y + 0.3)
+		return
 	match tool:
+		Tool.ISLAND:
+			# The outline the island will have (its ragged edge reaches 86-100% of this).
+			_ring.draw(c, [island_diameter * 0.5, island_diameter * 0.43], Color(0.6, 1.0, 0.5), ISLAND_LEVEL + 0.3)
+		Tool.MINI:
+			# A ring on the ground under it, to see where it hangs.
+			if Game.terrain._land(c.x, c.z):
+				_ring.draw(Vector3(c.x, 0.0, c.z), [mini_diameter * 0.5], Color(0.6, 1.0, 0.5, 0.6))
+			else:
+				_ring.clear()
 		Tool.START:
 			_ring.draw(c, [3.0, WorldPopulator.START_CLEARING], Color(1.0, 0.85, 0.3))
 		Tool.CAVE:
@@ -651,6 +878,21 @@ func map_data() -> Dictionary:
 	data["rocks"] = rocks
 	data["paths"] = _valid_paths()
 	data["palette"] = Art.palette_index
+	# Mini islands, and the trees and rocks on them (0.78).
+	var minis: Array = []
+	for node in get_tree().get_nodes_in_group("sky_islands"):
+		minis.append((node as SkyIsland).to_data())
+	data["sky_islands"] = minis
+	var sky_trees: Array = []
+	for node in get_tree().get_nodes_in_group("sky_trees"):
+		var n := node as Node3D
+		sky_trees.append([n.global_position.x, n.global_position.y, n.global_position.z, n.rotation.y, int(n.get_meta("seed", 0))])
+	data["sky_trees"] = sky_trees
+	var sky_rocks: Array = []
+	for node in get_tree().get_nodes_in_group("sky_rocks"):
+		var n := node as Node3D
+		sky_rocks.append([n.global_position.x, n.global_position.y, n.global_position.z, int(n.get_meta("seed", 0)), n.scale.x])
+	data["sky_rocks"] = sky_rocks
 	return data
 
 
@@ -686,9 +928,9 @@ func _play() -> void:
 
 
 ## Leaves the editor, asking first when there are unsaved changes.
-func _leave(mode: String, size: int) -> void:
+func _leave(mode: String, size: int, random := false) -> void:
 	if _dirty and _confirm != "leave":
 		_confirm = "leave"
 		hud.set_status("You have unsaved changes. Click again to leave without saving.")
 		return
-	Game.start(mode, "", size)
+	Game.start(mode, "", size, true, {}, {"random": random})

@@ -686,9 +686,11 @@ kept until you quit, even when you start a new world.
 ## Map editor
 
 Start it from the main menu with **New map in the editor** (it uses the map
-size chosen above it) or **Edit map** on a saved map. A new map begins as a
-random island with trees and rocks, but no villages or buildings: in the
-game, villagers build everything.
+size chosen above it) or **Edit map** on a saved map. A new map begins as
+**empty sky** (0.78): put the land down with **Place island**. (Tick
+**Random island** beside the editor's new-map buttons to start from a
+random island with trees and rocks instead.) Maps never have villages or
+buildings: in the game, villagers build everything.
 
 | Tool (key) | Action |
 |---|---|
@@ -704,10 +706,18 @@ game, villagers build everything.
 | Erase | Hold to remove trees, rocks, start locations and caves inside the brush |
 | Cut cliff | Click on low ground and drag into a hill: it is sliced down to that height, leaving a sheer cliff nobody can climb |
 | Gooblin path | Draw from a gooblin cave to a start location (or back): raiders from that cave loosely follow it. Several paths can join the same two; each has its own colour, shown only while this brush is picked. Right-click (or Shift+click) removes one |
+| Place island | Click to put down a floating island the size of the outline: **Diameter** typed or Ctrl + mouse wheel (at first a small island's, 174 m). **Generate hills** makes it hilly like a random island (off: a low, almost flat meadow); **Generate trees** and **Generate rocks** put woods and boulder fields on it. Land already there stays. (For now every island sits at the same level; islands higher or lower, even over another, come next: `docs/ISLANDS_PLAN.md`) |
+| Place mini island | Click to put down a small floating island with a plain grass top, its ghost showing where: **Diameter** (6–80 m) typed or Ctrl + wheel, **Height** typed, or hold Shift, press the mouse and drag up or down (it is put down when you let go). Plant trees and rocks on it with those tools (Erase over it clears it); right-click one to remove it with all on it. For now its trees and rocks are only to look at |
 
 **Ctrl+Z** undoes the last change (each click or stroke is one change).
 Pick the map's **colour palette** in the editor panel: the map is played
 in it.
+
+Every island has a deep underside of layered rock hanging under it
+(after the owner's concept art): a band of earth with roots dangling out
+under the grass, layers of rock each standing out a little, ridges
+running down, stalactites, and a few long points (`world/island_rock.gd`).
+The small islands floating round a random island are mini islands too.
 
 Water flows: lower the ground next to a river or lake and the water runs
 in, and wherever water reaches the edge of the island it pours over as a
@@ -810,6 +820,11 @@ the kind back as it was built, **Copy** puts its numbers on the clipboard
 or Esc closes it. Changes last for the game, not in a save
 (`scripts/ui/model_tweak.gd`).
 
+In the **test environment**, shift-click a giant (no checkbox needed) for
+the same panel on the creature: Outline, Cel shading, Halftone dots, Ink
+lines (the lines between its scales), Colour and Brightness. Every giant
+of that kind there changes, and one put down later wears it too.
+
 **Gooblin Rate** (a dev menu button) is a counter, not a setting: how
 fast every kind of enemy is spawning now and what makes it. It shows
 gooblins and gooblin archers a minute (all caves, then each cave), the
@@ -818,8 +833,9 @@ spawning does not rise by the day), what the gooblin buildings add,
 ogres (war huts), giant bats each raid (watchtowers), balrogs and when
 the next hatches, and Gooblin Junk a minute (which does rise by the day).
 
-A creature's ink outline is drawn as thick as it is grown: a newborn's is
-a quarter of a grown one's (`ink_small_creature`), thickening as it grows.
+A creature's ink outline keeps in proportion to it (0.78): as thick
+against its body at every size, so a growing creature looks the same, only
+bigger.
 
 Numbers can be written as percentages too (`150%` is 1.5): the weights and
 personality traits are.
@@ -936,7 +952,9 @@ NeutralVillages/           The owner's build orders for neutral villages (Neutra
   world/building_factory.gd  The surreal buildings, gooblin hut and cave
   world/flora_factory.gd   Trees, bushes and boulders
   world/destructible.gd    Shared burn / damage / shatter behaviour
-  world/world_populator.gd Places villages, gooblin caves, trees, boulder fields, sky islands
+  world/world_populator.gd Places villages, gooblin caves, trees, boulder fields, mini islands
+  world/island_rock.gd     The layered rock, roots and stalactites under every island
+  world/sky_island.gd      Mini islands: grass top, rock underside, trees and rocks on them
   world/fire_system.gd     Spreading ground fires, and rain-soaked ground
   world/day_cycle.gd       Dawn, daytime, evening and night from the weather moods
   world/start_marker.gd    Numbered start-location banners

@@ -1398,16 +1398,16 @@ func watch(pos: Vector3) -> void:
 	_cast_timer = 0.9
 
 
-## The ink outline is drawn as thick as the creature is grown: a newborn's
-## is a quarter of a grown one's (Balance "ink_small_creature"), so a small
-## creature is not lost in a heavy black line. Set on every mesh of it (the
-## outline shader's `ink_scale`), looked at twice a second.
+## The ink outline keeps in proportion to the creature (0.78): it is as
+## thick, against its body, at every size, so a growing creature looks the
+## same, only bigger (a newborn's line is 0.15 of a grown one's, as it is
+## 0.15 as big). Set on every mesh of it (the outline shader's `ink_scale`),
+## looked at four times a second.
 var _ink_timer := 0.0
 
 
 func ink_scale() -> float:
-	var t := clampf((size - START_SIZE) / (1.0 - START_SIZE), 0.0, 1.0)
-	return lerpf(Balance.num("ink_small_creature"), 1.0, t)
+	return clampf(size, 0.01, 4.0)
 
 
 func update_ink_scale() -> void:
@@ -1426,7 +1426,7 @@ func _process(delta: float) -> void:
 	_grow(delta)
 	_ink_timer -= delta
 	if _ink_timer <= 0.0:
-		_ink_timer = 0.5
+		_ink_timer = 0.25
 		update_ink_scale()
 	_update_buffs(delta)
 	_update_stats(delta)

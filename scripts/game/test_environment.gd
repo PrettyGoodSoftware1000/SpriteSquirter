@@ -34,6 +34,10 @@ extends Node3D
 ## brings it down and changes it back as its feet touch. They stand
 ## on flat ground the size of a small island (Terrain.generate_flat(), not
 ## drawn: the grey floor shows instead), with the game's effects and fire.
+##
+## Shift-click a giant to open Tweak Models' sliders for how it is drawn
+## (its cel shading, outline, ink lines, colour; ModelTweak): every giant of
+## that kind here changes, and they stand still until the panel is closed.
 
 const MODEL := "res://assets/test/NewerBalrog.glb"
 const ANIMS := "res://assets/test/NewerBalrog_anims.glb"
@@ -109,6 +113,8 @@ var _light_defaults: Array[float] = []
 ## The game's giants on the floor, and the line that shows their health.
 var _giants: Array[Creature] = []
 var _giant_info: Label
+## Tweak Models' panel, for the giant shift-clicked.
+var _tweak: ModelTweak
 ## The new raven: its holder, its two models and their players, what it is
 ## doing ("", "stand", "walk", "rise", "fly", "fall"), and where.
 var _nr: Node3D
@@ -223,6 +229,9 @@ func _spawn_giant(kind: String, pos: Vector3, facing: float) -> Creature:
 		if Game.creature == null:
 			Game.creature = g
 	g.growth_paid = 10
+	# (A kind tweaked here before wears its tweaked look.)
+	g.set_meta("tweak_key", "creature:" + kind)
+	ModelTweak.apply_key(g, "creature:" + kind)
 	_size_giant(g)
 	if g.mind != null:
 		g.mind.process_mode = Node.PROCESS_MODE_DISABLED
@@ -596,6 +605,15 @@ func _build_ui() -> void:
 	# (The size slider is not one of the lighting ones Reset puts back.)
 	_light_sliders.pop_back()
 	_light_defaults.pop_back()
+	var tweak_hint := Label.new()
+	tweak_hint.text = "Shift-click a giant to edit its cel shading."
+	tweak_hint.modulate = Color(1, 1, 1, 0.6)
+	tweak_hint.add_theme_font_size_override("font_size", 13)
+	box.add_child(tweak_hint)
+	_tweak = ModelTweak.new()
+	_tweak.theme = UiTheme.get_theme()
+	_tweak.beside = panel
+	layer.add_child(_tweak)
 	_giant_info = Label.new()
 	_giant_info.modulate = Color(1, 1, 1, 0.8)
 	box.add_child(_giant_info)
@@ -884,6 +902,54 @@ func _unhandled_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
 	if key and key.pressed and key.keycode == KEY_ESCAPE:
 		_back()
+	var button := event as InputEventMouseButton
+	if button and button.pressed and button.button_index == MOUSE_BUTTON_LEFT and button.shift_pressed:
+		var g := giant_at(get_viewport().get_mouse_position())
+		if g != null:
+			tweak_giant(g)
+			get_viewport().set_input_as_handled()
+
+
+## The giant nearest the ray through screen point `mouse` (within its
+## body, which is as big as it is grown), or null.
+func giant_at(mouse: Vector2) -> Creature:
+	var cam := Game.camera_rig.camera if Game.camera_rig != null else null
+	if cam == null:
+		return null
+	var from := cam.project_ray_origin(mouse)
+	var dir := cam.project_ray_normal(mouse)
+	var best: Creature = null
+	var best_d := INF
+	for g in _giants:
+		if not is_instance_valid(g):
+			continue
+		var reach := 7.0 * maxf(g.size, Creature.START_SIZE)
+		# The body: a line from its feet up to its head.
+		var feet := g.global_position + Vector3.UP * reach * 0.3
+		var head := g.global_position + Vector3.UP * reach * 1.4
+		var d := INF
+		for k in 9:
+			var p := feet.lerp(head, k / 8.0)
+			var along := maxf((p - from).dot(dir), 0.0)
+			d = minf(d, p.distance_to(from + dir * along) / reach)
+		if d < 1.0 and d < best_d:
+			best_d = d
+			best = g
+	return best
+
+
+## Opens Tweak Models' sliders for giant `g`: every giant of its kind here.
+func tweak_giant(g: Creature) -> void:
+	var key := String(g.get_meta("tweak_key", "creature:" + g.kind))
+	var nodes: Array[Node] = []
+	var giant_name := g.kind.capitalize()
+	for k: String in GIANTS:
+		if "creature:" + String(GIANTS[k]) == key:
+			giant_name = k
+	for other in _giants:
+		if is_instance_valid(other) and String(other.get_meta("tweak_key", "")) == key:
+			nodes.append(other)
+	_tweak.open_on(key, "%s  (every one here)" % giant_name, nodes)
 
 
 func _back() -> void:

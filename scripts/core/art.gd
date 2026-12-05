@@ -120,8 +120,19 @@ const NATURE_ROLES := {
 	"rock": ["rock", "rock", "rock_dark", {"moss": 1.0}],
 	# The island's underside: bare rock, no moss, so it never reads as grass.
 	"cliff": ["rock", "rock", "rock_dark", {}],
+	# The rock hanging under the islands (IslandRock, 0.78): as the cliff,
+	# with a soft light of its own (as if from the sky and the clouds
+	# below), so its layers and stalactites show in the shade under it.
+	"underside": ["rock", "rock", "rock_dark", {"ink": 0.6}],
+	# A mini island's grass top (SkyIsland, 0.78): the turf, with a soft
+	# light of its own too, so it reads as grass as the island's does.
+	"sky_turf": ["ground", "grass_tip", "grass_root", {"ink": 0.3, "scale": 0.5}],
 	"turf": ["ground", "grass_tip", "grass_root", {"ink": 0.3, "scale": 0.5}],
 }
+
+## How strong the underside's own soft light is (see "underside").
+const UNDERSIDE_FILL := 0.25
+const SKY_TURF_FILL := 0.5
 
 static var palette_index := 0
 
@@ -238,6 +249,10 @@ static func nature(role: String) -> ShaderMaterial:
 		var info: Array = NATURE_ROLES[role]
 		var m := surface(info[0], Color(1, 1, 1), Color(1, 1, 1), info[3].merged({"role": role}))
 		_materials[key] = m
+		if role == "underside":
+			m.set_shader_parameter("glow_energy", UNDERSIDE_FILL)
+		elif role == "sky_turf":
+			m.set_shader_parameter("glow_energy", SKY_TURF_FILL)
 		_apply_palette_to(role, m)
 	return _materials[key]
 
@@ -329,6 +344,10 @@ static func _apply_palette_to(role: String, m: ShaderMaterial) -> void:
 			m.set_shader_parameter("color_a", p[info[1]])
 			m.set_shader_parameter("color_b", p[info[2]])
 			m.set_shader_parameter("moss_color", p.moss)
+			if role == "underside":
+				m.set_shader_parameter("glow_color", p.rock)
+			elif role == "sky_turf":
+				m.set_shader_parameter("glow_color", p.grass_tip)
 
 
 ## Called by Terrain whenever it (re)creates its data textures, so the

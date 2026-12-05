@@ -9,7 +9,8 @@ extends Node3D
 ## `island` marks which samples are land. Everything else is the void: its
 ## height is VOID_HEIGHT and it is not drawn. Where the land ends, a rock
 ## skirt hangs down from the edge, and the rocky underside hangs below that.
-## The land can be grown with paint_land() (map editor).
+## The land can be grown with paint_land() and whole islands put down with
+## stamp_island() (map editor; a new editor map starts blank, generate_blank()).
 ##
 ## Water is a layer of its own: `water` holds the surface height of every
 ## sample that is under water (NO_WATER where it is dry), so lakes can sit
@@ -242,6 +243,83 @@ func generate(seed_value: int, with_villages := true) -> void:
 	_finish()
 
 
+## No land at all: the sky (a new map in the editor, 0.78, before the first
+## island is put down with the Place island tool).
+func generate_blank() -> void:
+	world_seed = 0
+	_edge_noise.seed = 3
+	_edge_noise.frequency = 0.55
+	heights.resize(N * N)
+	heights.fill(VOID_HEIGHT)
+	scorch.resize(N * N)
+	scorch.fill(0.0)
+	bare.resize(N * N)
+	bare.fill(0.0)
+	island.resize(N * N)
+	island.fill(0)
+	rivers.clear()
+	village_sites.clear()
+	_init_layers()
+	_finish()
+
+
+## The map editor's Place island tool (0.78): an island like a random
+## world's (but without rivers), `radius` across from `center` with the same
+## ragged edge, grown out of the sky. With `hills` its ground rolls into
+## hills as a random island's does; without, it is a low, almost flat
+## meadow. Land already there stays as it is. Returns true if it reached
+## the edge of the map square (and stops short of it there).
+func stamp_island(center: Vector2, radius: float, hills: bool, seed_value: int) -> bool:
+	var base := FastNoiseLite.new()
+	base.seed = seed_value
+	base.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	base.frequency = 0.012
+	base.fractal_type = FastNoiseLite.FRACTAL_FBM
+	base.fractal_octaves = 5
+	var mask := FastNoiseLite.new()
+	mask.seed = seed_value + 17
+	mask.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	mask.frequency = 0.007
+	mask.fractal_octaves = 2
+	var edge := FastNoiseLite.new()
+	edge.seed = seed_value + 3
+	edge.frequency = 0.55
+	var c3 := Vector3(center.x, 0.0, center.y)
+	var r := _rect(c3, radius + 1.0)
+	var hit_edge := false
+	var grew := false
+	for j in range(r.position.y, r.end.y + 1):
+		for i in range(r.position.x, r.end.x + 1):
+			var p := Vector2(i - HALF, j - HALF) - center
+			var a := p.angle()
+			if p.length() >= radius * (0.86 + 0.14 * edge.get_noise_2d(cos(a), sin(a))):
+				continue
+			if i < EDGE_MARGIN or j < EDGE_MARGIN or i > SIZE - EDGE_MARGIN or j > SIZE - EDGE_MARGIN:
+				hit_edge = true
+				continue
+			var k := j * N + i
+			if island[k] == 1:
+				continue
+			var h := 2.4 + 0.8 * base.get_noise_2d(p.x, p.y)
+			if hills:
+				h = _natural_height(p.x, p.y, base, mask, radius)
+			island[k] = 1
+			heights[k] = h
+			water[k] = WATER_LEVEL if h < WATER_LEVEL - 0.02 else NO_WATER
+			sand[k] = 1.0 - smoothstep(0.35, BEACH_HEIGHT, h)
+			rock[k] = 0.0
+			bare[k] = 0.0
+			grew = true
+	if grew:
+		_shape_dirty = true
+		_falls_dirty = true
+		_extras_timer = 0.05
+		_bare_tex_dirty = true
+		_mark_water_dirty(r)
+		_heights_changed(r, c3, radius)
+	return hit_edge
+
+
 ## Flat dry ground at `height` over the whole map square, with no water,
 ## rivers or village sites (the test environment's floor).
 func generate_flat(height := 0.0) -> void:
@@ -420,7 +498,8 @@ func _cut_out_island() -> void:
 				heights[j * N + i] = VOID_HEIGHT
 
 
-func _natural_height(x: float, z: float, base: FastNoiseLite, mask: FastNoiseLite) -> float:
+## (`radius`: how far the island reaches, for levelling out its rim.)
+func _natural_height(x: float, z: float, base: FastNoiseLite, mask: FastNoiseLite, radius := -1.0) -> float:
 	var n := base.get_noise_2d(x, z)
 	# The mask decides where the land is hilly and where it stays flat.
 	var hilliness := smoothstep(0.45, 0.72, (mask.get_noise_2d(x, z) + 1.0) * 0.5)
@@ -428,7 +507,7 @@ func _natural_height(x: float, z: float, base: FastNoiseLite, mask: FastNoiseLit
 	var hills := 5.0 + pow((n + 1.0) * 0.5, 1.5) * 36.0
 	var h := lerpf(plains, hills, hilliness)
 	# Level the land out towards the rim so the edge of the island is walkable.
-	var edge := Vector2(x, z).length() / ISLAND_RADIUS
+	var edge := Vector2(x, z).length() / (radius if radius > 0.0 else ISLAND_RADIUS)
 	return lerpf(h, 2.4 + n * 1.5, smoothstep(0.62, 0.95, edge))
 
 
@@ -1103,73 +1182,101 @@ func _grid_normal(i: int, j: int) -> Vector3:
 
 # --- Underside and waterfalls ---------------------------------------------------
 
-## The rocky underside, hanging below the outline of the land.
+## The rocky underside (IslandRock, 0.78): one under every piece of land,
+## hanging below its outline. The land's edge samples are gathered into
+## pieces (those touching each other); each gets rock reaching as far as
+## it does in every direction from its middle. (The edge round a hole in
+## the land, its outward side facing in, gets none.)
 func _build_underside() -> void:
 	if _underside != null:
 		_underside.queue_free()
 		_underside = null
-	const BINS := 180
-	var reach := PackedFloat32Array()
-	var rim := PackedFloat32Array()
-	reach.resize(BINS)
-	rim.resize(BINS)
-	reach.fill(0.0)
-	rim.fill(2.4)
-	# Only the edge of the land matters: find how far it reaches in each
-	# direction, and the lowest ground along it there.
-	var edge_cells := PackedInt32Array()
+	var edge_cells := {}
 	for j in range(1, SIZE):
 		for i in range(1, SIZE):
 			var k := j * N + i
 			if island[k] == 1 and (island[k + 1] == 0 or island[k - 1] == 0 or island[k + N] == 0 or island[k - N] == 0):
-				edge_cells.append(k)
-	var bins := PackedInt32Array()
-	var dist := PackedFloat32Array()
-	bins.resize(edge_cells.size())
-	dist.resize(edge_cells.size())
-	for e in edge_cells.size():
-		var k := edge_cells[e]
-		var p := Vector2(k % N - HALF, k / N - HALF)
-		bins[e] = posmod(floori((p.angle() + PI) / TAU * BINS), BINS)
-		dist[e] = p.length()
-		reach[bins[e]] = maxf(reach[bins[e]], dist[e])
-	rim.fill(1000.0)
-	for e in edge_cells.size():
-		if dist[e] > reach[bins[e]] - 4.0:
-			rim[bins[e]] = minf(rim[bins[e]], heights[edge_cells[e]])
-	for b in BINS:
-		if rim[b] > 999.0:
-			rim[b] = 2.4
-	# Each direction reaches at least as far as its neighbours, so thin
-	# peninsulas still get rock under them.
-	var widest := reach.duplicate()
-	for b in BINS:
-		widest[b] = maxf(reach[b], maxf(reach[(b + 1) % BINS], reach[(b + BINS - 1) % BINS]))
-	if widest[0] <= 0.0 and Array(widest).max() <= 0.0:
-		return
-	var lump := FastNoiseLite.new()
-	lump.seed = _edge_noise.seed + 1
-	lump.frequency = 0.9
-	var deep := sqrt(maxf(SCALE, 0.5))
-	var under := func(u: float, v: float) -> Vector3:
-		var a := u * TAU
-		var f := fposmod((a + PI) / TAU * BINS, float(BINS))
-		var b0 := floori(f) % BINS
-		var b1 := (b0 + 1) % BINS
-		var t := f - floori(f)
-		var r := lerpf(widest[b0], widest[b1], t) - 1.0
-		var top := minf(lerpf(rim[b0], rim[b1], t), 3.0) - 5.0
-		var bulge := 1.0 + 0.22 * lump.get_noise_3d(cos(a) * 2.0, sin(a) * 2.0, v * 3.0) * sin(v * PI)
-		var depth := (62.0 + 26.0 * lump.get_noise_2d(cos(a) * 1.3 + 7.0, sin(a) * 1.3)) * deep
-		var shrink := pow(1.0 - v, 0.75)
-		return Vector3(cos(a) * r * shrink * bulge, top - depth * pow(v, 1.25), sin(a) * r * shrink * bulge)
+				edge_cells[k] = true
 	var mb := MeshBuilder.new()
-	mb.add_grid(BINS, 12, under)
+	var seen := {}
+	for first: int in edge_cells:
+		if seen.has(first):
+			continue
+		var piece: Array[int] = [first]
+		seen[first] = true
+		var head := 0
+		while head < piece.size():
+			var k: int = piece[head]
+			head += 1
+			for dj in range(-2, 3):
+				for di in range(-2, 3):
+					var nk := k + dj * N + di
+					if edge_cells.has(nk) and not seen.has(nk):
+						seen[nk] = true
+						piece.append(nk)
+		if piece.size() >= 8:
+			_add_piece_underside(mb, piece)
+	if mb.is_empty():
+		return
 	_underside = MeshInstance3D.new()
 	_underside.name = "Underside"
 	_underside.mesh = mb.commit()
-	_underside.material_override = Art.nature("cliff")
+	_underside.material_override = Art.nature("underside")
 	add_child(_underside)
+
+
+## The rock under one piece of land, whose edge samples are `piece`.
+func _add_piece_underside(mb: MeshBuilder, piece: Array[int]) -> void:
+	var centre := Vector2.ZERO
+	for k in piece:
+		centre += Vector2(k % N - HALF, k / N - HALF)
+	centre /= piece.size()
+	# Round a hole, the land is on the outside: no rock.
+	var facing := 0.0
+	for k in piece:
+		var p := Vector2(k % N - HALF, k / N - HALF)
+		var out := Vector2(float(island[k + 1] == 0) - float(island[k - 1] == 0), float(island[k + N] == 0) - float(island[k - N] == 0))
+		facing += out.dot(p - centre)
+	if facing < 0.0:
+		return
+	var bins := clampi(piece.size() / 3, 24, 180)
+	var reach := PackedFloat32Array()
+	var rim := PackedFloat32Array()
+	reach.resize(bins)
+	rim.resize(bins)
+	reach.fill(0.0)
+	rim.fill(1000.0)
+	var bin_of := PackedInt32Array()
+	var dist := PackedFloat32Array()
+	bin_of.resize(piece.size())
+	dist.resize(piece.size())
+	for e in piece.size():
+		var p := Vector2(piece[e] % N - HALF, piece[e] / N - HALF) - centre
+		bin_of[e] = posmod(floori(fposmod(p.angle(), TAU) / TAU * bins), bins)
+		dist[e] = p.length()
+		reach[bin_of[e]] = maxf(reach[bin_of[e]], dist[e])
+	for e in piece.size():
+		if dist[e] > reach[bin_of[e]] - 4.0:
+			rim[bin_of[e]] = minf(rim[bin_of[e]], heights[piece[e]])
+	# A direction no edge sample fell in takes its neighbours' reach; and
+	# each reaches at least as far as its neighbours, so thin peninsulas
+	# still get rock under them.
+	for pass_k in 3:
+		for b in bins:
+			if reach[b] <= 0.0:
+				reach[b] = maxf(reach[(b + 1) % bins], reach[(b + bins - 1) % bins])
+	var widest := reach.duplicate()
+	var mean := 0.0
+	for b in bins:
+		widest[b] = maxf(reach[b], maxf(reach[(b + 1) % bins], reach[(b + bins - 1) % bins]))
+		if rim[b] > 999.0:
+			rim[b] = 2.4
+		mean += widest[b]
+	mean /= bins
+	if mean < 2.0:
+		return
+	var depth := (10.0 + 0.4 * mean) * (1.0 + 0.15 * _edge_noise.get_noise_2d(centre.x * 0.1, centre.y * 0.1))
+	IslandRock.add(mb, centre, widest, rim, depth, world_seed + roundi(centre.x * 7.0 + centre.y * 13.0), 5.0, 3.0)
 
 
 ## A waterfall wherever water reaches the edge of the land.

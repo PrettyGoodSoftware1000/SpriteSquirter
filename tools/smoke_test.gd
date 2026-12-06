@@ -2903,11 +2903,12 @@ func _run() -> void:
 			editor._stroke = PackedVector2Array([Vector2(45, -45), Vector2(30, -20), Vector2(m3.global_position.x, m3.global_position.z)])
 			editor._drawing = true
 			editor._finish_path()
-		_check(editor._paths.size() == placed and (editor.map_data().paths as Array).size() == placed, "goblin paths join the cave to the start locations (%d)" % editor._paths.size())
+		_check(editor._pieces.size() == placed and editor._routes().size() == placed and (editor.map_data().paths as Array).size() == placed,
+			"goblin paths join the cave to the start locations (%d)" % editor._routes().size())
 		editor._stroke = PackedVector2Array([Vector2(-60, 60), Vector2(-50, 50)])
 		editor._drawing = true
 		editor._finish_path()
-		_check(editor._paths.size() == placed, "a path that joins nothing is not kept")
+		_check(editor._pieces.size() == placed, "a path that joins nothing is not kept")
 		# Ctrl+Z undoes the last change.
 		var probe_h := et.get_height(12.0, 12.0)
 		editor._begin_undo()
@@ -2915,7 +2916,7 @@ func _run() -> void:
 		_check(et.get_height(12.0, 12.0) > probe_h + 1.0, "the raise brush raises the ground")
 		editor.undo()
 		_check(is_equal_approx(et.get_height(12.0, 12.0), probe_h) and get_tree().get_nodes_in_group("start_markers").size() == placed
-			and editor._paths.size() == placed, "undo puts the ground back and keeps the rest")
+			and editor._routes().size() == placed, "undo puts the ground back and keeps the rest")
 		# The map keeps the palette chosen for it.
 		editor._set_palette(2)
 		_check(int(editor.map_data().palette) == 2, "the map remembers its palette")
@@ -2990,10 +2991,11 @@ func _run() -> void:
 			editor.undo()
 			await get_tree().process_frame
 			_check(get_tree().get_nodes_in_group("caves").size() == caves_before and game.bridges.size() == 1, "undo takes the cave away and keeps the bridge")
-			# A gooblin path over the bridge (0.82): drawn from a cave to one end,
-			# it waits there; drawn on from the other end, in the same colour, to
-			# a start location up on the high island. It is not drawn over the
-			# deck, and a raid along it has each point's height on its island.
+			# A gooblin path over the bridge (0.84): drawn from a cave to one end,
+			# it is put down at once, and runs on over the deck; drawn on from
+			# the other end to a start location up on the high island, it joins
+			# the cave to that start. A raid along it has each point's height on
+			# its island.
 			var br_now: IslandBridge = game.bridges[0] if game.bridges.size() == 1 else null
 			var a_cave := get_tree().get_nodes_in_group("caves")[0] as Node3D if caves_before > 0 else null
 			if br_now != null and a_cave != null:
@@ -3005,29 +3007,47 @@ func _run() -> void:
 				editor._ground = high_up
 				editor._begin_undo()
 				editor._place_start(Vector3(up_spot.x, high_up.get_height(up_spot.x, up_spot.y), up_spot.y))
-				var paths_before := editor._paths.size()
+				var paths_before := editor._routes().size()
+				var pieces_before := editor._pieces.size()
 				editor._set_tool(EditorMode.Tool.PATH)
 				var c2 := Vector2(a_cave.global_position.x, a_cave.global_position.z)
 				var l2 := Vector2(low.x, low.z) - inward * 2.0
 				editor._stroke = PackedVector2Array([c2, c2.lerp(l2, 0.5), l2])
 				editor._finish_path()
-				var waiting := editor._pending.size() >= 2 and editor._paths.size() == paths_before
+				var waiting := editor._pieces.size() == pieces_before + 1 and editor._routes().size() == paths_before
+				# (Its ribbon runs on along the deck.)
+				var deck_mid := br_now.point_at(0.5)
+				var on_deck := false
+				for k in editor._path_mesh.get_surface_count():
+					for v: Vector3 in editor._path_mesh.surface_get_arrays(k)[Mesh.ARRAY_VERTEX]:
+						var on := br_now.along(v.x, v.z)
+						on_deck = on_deck or (Vector2(v.x - deck_mid.x, v.z - deck_mid.z).length() < 4.0 and absf(on.y) < br_now.width * 0.5
+							and absf(v.y - br_now.deck_height(on.x) - 0.35) < 0.3)
 				editor._stroke = PackedVector2Array([Vector2(top.x, top.z), Vector2(top.x, top.z) + inward * 7.0, up_spot])
-				editor._continuing = true
 				editor._finish_path()
-				var made: PackedVector2Array = editor._paths[editor._paths.size() - 1] if editor._paths.size() > paths_before else PackedVector2Array()
+				var made := PackedVector2Array()
+				for drawn_way in editor._routes():
+					if drawn_way[drawn_way.size() - 1].distance_to(up_spot) < 1.0:
+						made = drawn_way
+				# (An older map, with only its paths, gets the same pieces back.)
+				var pieces_now := editor._pieces.duplicate()
+				var routes_now := editor._routes().size()
+				editor._set_pieces([], editor.map_data().paths)
+				var same_again := editor._routes().size() == routes_now
+				editor._set_pieces(pieces_now, [])
 				var lifted := GoblinRaids.lift_path(made, game.terrain) if not made.is_empty() else PackedVector3Array()
 				var top_k := -1
 				for k in lifted.size():
 					if Vector2(lifted[k].x - top.x, lifted[k].z - top.z).length() < 0.5:
 						top_k = k
-				_check(waiting and not made.is_empty() and editor._pending.is_empty() and editor._path_pieces(made).size() == 2
+				_check(waiting and on_deck and not made.is_empty() and editor._path_pieces(made).size() == 2
 					and top_k > 0 and top_k < lifted.size() - 1 and lifted[top_k + 1].y > 40.0 and lifted[0].y < 30.0
-					and (editor.map_data().paths as Array).size() == paths_before + 1,
-					"a gooblin path is drawn to a bridge, then on from its other end in the same colour, up to a start on the high island (%d points)" % made.size())
+					and (editor.map_data().paths as Array).size() == paths_before + 1 and same_again,
+					"a gooblin path is put down up to a bridge and over its deck, then drawn on from its other end up to a start on the high island (%d points; %s %s %d %d %s; %d of %d ways; %s)" % [made.size(), waiting, on_deck, editor._path_pieces(made).size(), top_k, same_again,
+						(editor.map_data().paths as Array).size(), paths_before, lifted])
 				editor.undo()
 				await get_tree().process_frame
-				_check(editor._paths.size() == paths_before and game.bridges.size() == 1, "undo takes that path and start away")
+				_check(editor._routes().size() == paths_before and game.bridges.size() == 1, "undo takes that path and start away")
 		editor._map_name = TEST_MAP
 		path = editor._save()
 		_check(path != "" and FileAccess.file_exists(path), "map saved (%s)" % path)
@@ -3107,14 +3127,43 @@ func _run() -> void:
 		# bridge, and someone below walks over it, up onto the island.
 		var bridge: IslandBridge = game.bridges[0] if game.bridges.size() == 1 else null
 		_check(bridge != null, "the map's bridge is there")
-		# The view stays at the first island's height (0.82), even looking at
-		# the island 45 m up; the player zooms.
+		# The camera (0.84) looks along a level plane, but knows what it looks
+		# at: the land in the middle of the view sets how fast it pans, the
+		# wheel zooms in on that land (the plane moves to it, the view does
+		# not jump), and it never goes into an island.
 		var rig := game.camera_rig
 		var first_h := RtsCamera.first_island_height(game.terrain)
-		rig.focus_on(Vector3(-50, 50, 50), true)
+		var high_top := high.get_height(-50, 50) if high != null else 47.0
+		rig.pitch = deg_to_rad(48.0)
+		rig.focus_on(Vector3(-50, high_top, 50), true)
+		_check(is_equal_approx(rig.height, high_top), "looking at a place puts the camera's plane at its height (%.1f m)" % high_top)
+		rig.height = first_h
+		rig.focus = Vector3(-50, first_h, 50)
+		rig.set_zoom(80.0, true)
 		await get_tree().process_frame
-		_check(is_equal_approx(rig.height, first_h) and is_equal_approx(rig.focus.y, first_h) and first_h < 30.0,
-			"the camera stays at the first island's height (%.1f m), even over the high island" % first_h)
+		var cam_before: Vector3 = rig._rig_position()
+		var seen := rig.seen_distance()
+		var seen_at: Variant = rig.seen_point()
+		_check(first_h < 30.0 and seen < rig.distance - 20.0,
+			"over the high island the camera knows the land it looks at is %.0f m away, not %.0f m (its plane is at %.1f m)" % [seen, rig.distance, first_h])
+		rig.zoom_by(1.0)
+		_check(seen_at != null and rig._rig_position().distance_to(cam_before) < 0.05 and absf(rig.distance - seen) < 0.5 and absf(rig.height - (seen_at as Vector3).y) < 0.01 and rig.height > 20.0,
+			"zooming moves the plane up to the land in view and the view stays put (%.1f m, the ground under it %.1f m)" % [rig.height, game.ground_at(rig.focus + Vector3.UP, true, true).get_height(rig.focus.x, rig.focus.z)])
+		for k in 30:
+			rig.zoom_by(0.88)
+		await _wait(1.5)
+		_check(absf(rig.seen_distance() - rig.zoom_min) < 3.0 and rig._seen < 25.0,
+			"the wheel zooms in on the high island as close as on any (%.0f m), and panning goes by that distance" % rig.seen_distance())
+		rig.height = high_top - 15.0
+		rig.focus = Vector3(-50, rig.height, 50)
+		rig.set_zoom(rig.zoom_min, true)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		var cam_at := rig.camera.global_position
+		_check(high != null and high.has_land(cam_at.x, cam_at.z) and cam_at.y > high.get_height(cam_at.x, cam_at.z) + 2.5,
+			"the camera never goes into an island: it rises over it (%.1f m, the land %.1f m)" % [cam_at.y, high.get_height(cam_at.x, cam_at.z) if high != null else 0.0])
+		rig.focus_on(Vector3(-50, first_h, 50), true)
+		rig.set_zoom(85.0, true)
 		if bridge != null:
 			var low_tip := bridge.a if bridge.a.y < bridge.b.y else bridge.b
 			_check(game.near_bridge_end(low_tip) and play._placement_problem(low_tip, 3.0) != "",
@@ -3191,6 +3240,24 @@ func _run() -> void:
 			var raided_to := raider_up.global_position if is_instance_valid(raider_up) else Vector3.ZERO
 			_check(lowest < mid_y - 3.0,
 				"a gooblin from the high island walks down over the bridge (down to %.1f m on it, its middle at %.1f m)" % [lowest, mid_y])
+		# A village on an island below the sea (0.84): its first Storehouse
+		# stands on that island, which is not raised up to the sea.
+		var deep := game.add_ground(-60.0)
+		deep.stamp_island(Vector2(60, -60), 22.0, false, 11)
+		var deep_h := deep.get_height(60, -60)
+		var nv := play.found_neutral(Vector2(60, -60), -1, deep_h)
+		await get_tree().process_frame
+		var deep_store: Node3D = null
+		for node in get_tree().get_nodes_in_group(nv.buildings_group):
+			deep_store = node as Node3D
+		_check(deep_h < -50.0 and deep_store != null and absf(deep_store.global_position.y - deep_h) < 3.0 and deep.get_height(60, -60) < -50.0,
+			"a village on an island 60 m down has its Storehouse on that island (%.1f m, the island %.1f m)" % [deep_store.global_position.y if deep_store != null else 0.0, deep_h])
+		for group in [nv.buildings_group, nv.people_group]:
+			for node in get_tree().get_nodes_in_group(group):
+				node.queue_free()
+		play.neutrals.erase(nv)
+		nv.queue_free()
+		game.remove_ground(deep)
 
 	if _runs("5"):
 		_section("5")

@@ -37,7 +37,7 @@ const TOOL_HINTS := [
 	"Click or hold to place rocks. Rocks give stone.",
 	"Hold left mouse to remove trees, rocks, start locations and caves inside the brush.",
 	"Click on low ground and drag into a hill: everything under the brush is sliced down to the height where you clicked, leaving a sheer cliff nobody can climb.",
-	"Draw the way the gooblins take: hold left mouse from a gooblin cave and drag to a start location (or the other way). To cross a bridge, draw to one end of it and let go; then press at its other end and draw on, in the same colour. A cave and a start can have several paths. Right-click (or Shift+click) a path to remove it.",
+	"Draw the way the gooblins take: press at a gooblin cave or a start location and drag to the other, or to one end of a bridge, and let go: the path is put down. The bridge carries it across; press at the bridge's other end and draw on to a start location, a cave or another bridge. Faint paths do not yet join a cave to a start. Right-click (or Shift+click) a path to remove it.",
 	"Click to put down a floating island, the size of the outline (Ctrl + wheel or type the diameter). Generate hills, trees and rocks as you like. Land already there stays. After the first, choose each island's height: type it, or hold Shift, press the mouse and drag up or down (it is put down when you let go). A higher or lower island may hang over another, at least 8 m clear of it (the outline turns red when it is too close).",
 	"Click to put down a mini island, its top at the height shown: type it, or hold Shift, press the mouse and drag up or down (it is put down when you let go). Ctrl + wheel or type its diameter. Plant trees and rocks on it with those tools. Right-click one to remove it.",
 	"Press the mouse on land and drag to land on another island (or elsewhere on this one): a wide plank bridge is put down when you let go. Villagers, gooblins and walking creatures cross bridges; without one they cannot get from island to island. No steeper than 45 degrees (the outline turns red). Ctrl + wheel or type the width. Right-click a bridge to remove it.",
@@ -91,19 +91,20 @@ var _ghost_material := StandardMaterial3D.new()
 var _dirty := false
 var _confirm := ""
 var _rng := RandomNumberGenerator.new()
-## The goblin paths: each runs from a cave to a start location.
-var _paths: Array[PackedVector2Array] = []
+## The gooblin paths as drawn (0.84): each piece runs between two of a
+## gooblin cave, a start location and an end of a bridge, and a bridge joins
+## the pieces at its two ends by itself. The ways the gooblins take (each
+## from a cave to a start, the map's "paths") are worked out from them:
+## _routes().
+var _pieces: Array[PackedVector2Array] = []
 ## The path being drawn.
 var _stroke := PackedVector2Array()
 var _drawing := false
-## A path drawn up to a bridge (0.82): it waits there, in its colour, for
-## the next stroke to carry it on from the bridge's other end (`_exit`).
-## `_pending_head` is what it began at: "cave" or "start".
-var _pending := PackedVector2Array()
-var _pending_head := ""
-var _exit := Vector2.ZERO
-## True while the stroke being drawn carries on the waiting path.
-var _continuing := false
+## Pieces on a way from a cave to a start (by index), as _routes() last
+## found them.
+var _on_route := {}
+## The most ways the pieces make (more are left out).
+const MAX_ROUTES := 64
 var _path_mesh := ImmediateMesh.new()
 var _path_view: MeshInstance3D
 ## Copies of the map from before each change, oldest first.
@@ -152,8 +153,7 @@ func _ready() -> void:
 	var starts: PackedVector2Array = _info.starts
 	for p in starts:
 		_add_start(p)
-	for path: PackedVector2Array in _info.get("paths", []):
-		_paths.append(path)
+	_set_pieces(_info.get("path_pieces", []), _info.get("paths", []))
 	_ring = GroundRing.new()
 	add_child(_ring)
 	_shadow_ring = GroundRing.new()
@@ -313,22 +313,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		Game.pick_ground(get_viewport().get_mouse_position(), false, true)
 		if Game.picked_ground is IslandBridge:
 			_begin_undo()
-			# Gooblin paths over it go too.
+			# Gooblin paths to its ends go too.
 			var br := Game.picked_ground as IslandBridge
-			var ends := [Vector2(br.a.x, br.a.z), Vector2(br.b.x, br.b.z)]
-			var over := func(path: PackedVector2Array) -> bool:
-				for j in path.size() - 1:
-					if (path[j].distance_to(ends[0]) < 1.0 and path[j + 1].distance_to(ends[1]) < 1.0) 							or (path[j].distance_to(ends[1]) < 1.0 and path[j + 1].distance_to(ends[0]) < 1.0):
-						return true
-				return false
-			var dropped := 0
-			for k in range(_paths.size() - 1, -1, -1):
-				if over.call(_paths[k]):
-					_paths.remove_at(k)
-					dropped += 1
-			if over.call(_pending):
-				_pending = PackedVector2Array()
+			var before := _pieces.size()
 			_remove(br)
+			_prune_pieces()
+			var dropped := before - _pieces.size()
 			_changed()
 			_draw_paths()
 			hud.set_status("Bridge removed%s." % ("" if dropped == 0 else (", and the gooblin path%s over it" % ("" if dropped == 1 else "s"))))
@@ -419,10 +409,6 @@ func _on_click(p: Vector3) -> void:
 					else:
 						_drawing = true
 						_stroke = PackedVector2Array([Vector2(p.x, p.z)])
-						# Begun at the far end of the bridge a path waits at: it carries on.
-						_continuing = not _pending.is_empty() and _stroke[0].distance_to(_exit) < BRIDGE_SNAP + 4.0
-						if _continuing:
-							_stroke[0] = _exit
 				Tool.WATER:
 					var level := _ground.water_level_at(p.x, p.z)
 					_water_level = level if level != Terrain.NO_WATER else p.y
@@ -476,60 +462,149 @@ func _paint(p: Vector3, delta: float) -> void:
 
 # --- Goblin paths ---------------------------------------------------------------
 
-## The mouse was let go: keep the stroke if it joins a cave and a start.
-## A stroke may end at a bridge (0.82): then it waits there, and the next
-## stroke, begun at the bridge's other end, carries it on (over more
-## bridges if need be) to a start location or a cave.
+## The mouse was let go: the stroke is put down as a piece of path if it
+## runs between two of a gooblin cave, a start location and the end of a
+## bridge (0.84). A bridge carries the path across by itself; the next
+## piece is drawn on from its other end.
 func _finish_path() -> void:
 	_drawing = false
 	var stroke := _stroke
 	_stroke = PackedVector2Array()
-	var continuing := _continuing
-	_continuing = false
 	if stroke.size() < 2:
 		_draw_paths()
 		return
-	var head := ""
-	var path := PackedVector2Array()
+	var first := _path_end(stroke[0])
 	var tail := _path_end(stroke[stroke.size() - 1])
-	if continuing:
-		head = _pending_head
-		path = _pending.duplicate()
-		path.append_array(stroke)
+	var problem := ""
+	if first.kind == "" or tail.kind == "":
+		problem = "A gooblin path runs between gooblin caves, start locations and the ends of bridges: start and end it at one (within %d m of a cave or start, or at a bridge's end)." % int(PATH_SNAP)
+	elif (first.at as Vector2).distance_to(tail.at) < 1.0 or (first.kind == "bridge" and tail.kind == "bridge" and (first.exit as Vector2).distance_to(tail.at) < 1.0):
+		problem = "That path goes nowhere: draw it on to a start location, a gooblin cave or another bridge."
+	elif first.kind == tail.kind and first.kind != "bridge":
+		problem = "A gooblin path joins a gooblin cave to a start location (over bridges if need be), not two %s." % ("caves" if first.kind == "cave" else "start locations")
+	if problem != "":
+		hud.set_status(problem)
+		_draw_paths()
+		return
+	stroke[0] = first.at
+	stroke[stroke.size() - 1] = tail.at
+	var routes_before := _routes().size()
+	_pieces.append(stroke)
+	_changed()
+	var routes := _routes().size()
+	if routes > routes_before:
+		hud.set_status("Gooblin path put down: gooblins from that cave follow it to that start location (%d way%s in all)." % [routes, "" if routes == 1 else "s"])
+	elif tail.kind == "bridge" or first.kind == "bridge":
+		hud.set_status("Path put down up to the bridge, and over it. Press at the bridge's other end and draw on to a start location, a gooblin cave or another bridge.")
 	else:
-		var first := _path_end(stroke[0])
-		if first.kind == "bridge" and tail.kind in ["cave", "start"]:
-			# Drawn from the bridge back to the cave or the start: turn it round.
-			stroke.reverse()
-			var t := first
-			first = tail
-			tail = t
-		if not first.kind in ["cave", "start"]:
-			hud.set_status("A gooblin path must run between a gooblin cave and a start location (within %d m of each), over bridges if need be." % int(PATH_SNAP))
-			_draw_paths()
-			return
-		head = first.kind
-		stroke[0] = first.at
-		path = stroke
-	if tail.kind == "bridge":
-		path[path.size() - 1] = tail.at
-		path.append(tail.exit)
-		_pending = path
-		_pending_head = head
-		_exit = tail.exit
-		hud.set_status("The path waits at the bridge. Draw on from the bridge's other end (where the path's colour shows) to a %s." % ("start location" if head == "cave" else "gooblin cave"))
-	elif tail.kind in ["cave", "start"] and tail.kind != head:
-		path[path.size() - 1] = tail.at
-		if head == "start":
-			# Drawn from the start to the cave: turn it round.
-			path.reverse()
-		_paths.append(path)
-		_pending = PackedVector2Array()
-		_changed()
-		hud.set_status("Gooblin path %d added. Gooblins from that cave follow it to that start location." % _paths.size())
-	else:
-		hud.set_status("A gooblin path must run between a gooblin cave and a start location (within %d m of each), over bridges if need be." % int(PATH_SNAP))
+		hud.set_status("Path put down. It does not join a gooblin cave to a start location yet (it shows faint until it does).")
 	_draw_paths()
+
+
+## Sets the pieces from a map: its "path_pieces" (0.84), or for an older map
+## its paths, cut where they cross bridges.
+func _set_pieces(pieces: Array, paths: Array) -> void:
+	_pieces.clear()
+	for piece: PackedVector2Array in pieces:
+		_pieces.append(piece)
+	if not pieces.is_empty():
+		return
+	for path: PackedVector2Array in paths:
+		for piece in _path_pieces(path):
+			var known := false
+			for other in _pieces:
+				if _same_ends(piece, other):
+					known = true
+					break
+			if not known:
+				_pieces.append(piece)
+
+
+static func _same_ends(p: PackedVector2Array, q: PackedVector2Array) -> bool:
+	var p0 := p[0]
+	var p1 := p[p.size() - 1]
+	var q0 := q[0]
+	var q1 := q[q.size() - 1]
+	return (p0.distance_to(q0) < 1.0 and p1.distance_to(q1) < 1.0) or (p0.distance_to(q1) < 1.0 and p1.distance_to(q0) < 1.0)
+
+
+## What is at a piece's end `p`: "cave", "start", "bridge" or "" (gone).
+func _point_kind(p: Vector2) -> String:
+	for group: String in ["caves", "start_markers"]:
+		for node in get_tree().get_nodes_in_group(group):
+			var n := node as Node3D
+			if Vector2(n.global_position.x, n.global_position.z).distance_to(p) < 1.0:
+				return "cave" if group == "caves" else "start"
+	return "bridge" if _bridge_at(p) != null else ""
+
+
+## The bridge with an end at `p` (within a metre), or null.
+func _bridge_at(p: Vector2) -> IslandBridge:
+	for br in Game.bridges:
+		if is_instance_valid(br) and br.is_inside_tree():
+			for end: Vector3 in [br.a, br.b]:
+				if Vector2(end.x, end.z).distance_to(p) < 1.0:
+					return br
+	return null
+
+
+## Takes away the pieces with an end at nothing any more (a cave, start or
+## bridge removed).
+func _prune_pieces() -> void:
+	for k in range(_pieces.size() - 1, -1, -1):
+		var piece := _pieces[k]
+		if _point_kind(piece[0]) == "" or _point_kind(piece[piece.size() - 1]) == "":
+			_pieces.remove_at(k)
+
+
+## The ways the gooblins take: from each cave along the pieces, across the
+## bridges at their ends, to a start location; every way that does not use
+## a piece or a bridge twice (at most MAX_ROUTES). A bridge crossing is two
+## points in a row, its two ends (as before 0.84). Notes the pieces used in
+## `_on_route`.
+func _routes() -> Array[PackedVector2Array]:
+	var out: Array[PackedVector2Array] = []
+	_on_route = {}
+	for node in get_tree().get_nodes_in_group("caves"):
+		var c := node as Node3D
+		var at := Vector2(c.global_position.x, c.global_position.z)
+		_walk(at, PackedVector2Array([at]), {}, out)
+	return out
+
+
+func _walk(at: Vector2, way: PackedVector2Array, used: Dictionary, out: Array[PackedVector2Array]) -> void:
+	for k in _pieces.size():
+		if out.size() >= MAX_ROUTES:
+			return
+		if used.has(k):
+			continue
+		var piece := _pieces[k]
+		var pts := piece.duplicate()
+		if piece[piece.size() - 1].distance_to(at) < 1.0:
+			pts.reverse()
+		elif piece[0].distance_to(at) >= 1.0:
+			continue
+		var end := pts[pts.size() - 1]
+		pts.remove_at(0)
+		var next := way.duplicate()
+		next.append_array(pts)
+		used[k] = true
+		match _point_kind(end):
+			"start":
+				out.append(next)
+				for u: Variant in used:
+					if u is int:
+						_on_route[u] = true
+			"bridge":
+				var br := _bridge_at(end)
+				var crossed := "bridge %d" % br.get_instance_id()
+				if not used.has(crossed):
+					var far := br.other_end(end)
+					used[crossed] = true
+					next.append(Vector2(far.x, far.z))
+					_walk(Vector2(far.x, far.z), next, used, out)
+					used.erase(crossed)
+		used.erase(k)
 
 
 ## What the end of a path stroke at `p` meets: {"kind": "cave", "start",
@@ -571,65 +646,103 @@ func _near(p: Vector2, group: String) -> Variant:
 
 func _remove_path(p: Vector3) -> void:
 	var at := Vector2(p.x, p.z)
-	# (The path waiting at a bridge, too.)
-	for j in _pending.size() - 1:
-		if Geometry2D.get_closest_point_to_segment(at, _pending[j], _pending[j + 1]).distance_to(at) < 5.0:
-			_pending = PackedVector2Array()
-			_draw_paths()
-			hud.set_status("Unfinished gooblin path removed.")
-			return
-	for k in _paths.size():
-		var path := _paths[k]
-		for j in path.size() - 1:
-			if Geometry2D.get_closest_point_to_segment(at, path[j], path[j + 1]).distance_to(at) < 5.0:
-				_paths.remove_at(k)
-				_changed()
-				_draw_paths()
-				hud.set_status("Gooblin path removed.")
-				return
+	var best := -1
+	var best_d := 5.0
+	for k in _pieces.size():
+		var piece := _pieces[k]
+		for j in piece.size() - 1:
+			var d := Geometry2D.get_closest_point_to_segment(at, piece[j], piece[j + 1]).distance_to(at)
+			if d < best_d:
+				best_d = d
+				best = k
+	if best >= 0:
+		_pieces.remove_at(best)
+		_changed()
+		_draw_paths()
+		hud.set_status("Gooblin path removed.")
 
 
-## The paths that still have a cave at one end and a start at the other.
+## The ways from caves to start locations, for the map (see _routes()).
 func _valid_paths() -> Array[PackedVector2Array]:
-	var out: Array[PackedVector2Array] = []
-	for path in _paths:
-		if _near(path[0], "caves") != null and _near(path[path.size() - 1], "start_markers") != null:
-			out.append(path)
-	return out
+	_prune_pieces()
+	return _routes()
 
 
-## Draws every path as a ribbon on the ground, each in its own colour: the
-## one waiting at a bridge (0.82) in the colour it will have, and the stroke
-## being drawn in that colour too when it carries that one on (else white).
-## A ribbon is not drawn over a bridge: it stops at one end and goes on
-## from the other.
+## Draws every piece of path as a ribbon on the ground (0.84): the pieces
+## that join one another (at caves, starts and over bridges) in one colour,
+## strong where they are on a way from a cave to a start and faint where
+## they are not yet; over a bridge a ribbon runs along its deck from end to
+## end. The stroke being drawn is white.
 func _draw_paths() -> void:
 	_path_mesh.clear_surfaces()
-	var all: Array[PackedVector2Array] = _paths.duplicate()
+	_prune_pieces()
+	_routes()
+	# The pieces that join, by their ends (and bridges join their two ends).
+	var parent := {}
+	var find := func(key: String) -> String:
+		while parent.get(key, key) != key:
+			key = parent[key]
+		return key
+	var join := func(p: Vector2, q: Vector2) -> void:
+		var a: String = find.call(_key(p))
+		var b: String = find.call(_key(q))
+		if a != b:
+			parent[a] = b
+	for piece in _pieces:
+		join.call(piece[0], piece[piece.size() - 1])
+	var crossed := {}
+	for br in Game.bridges:
+		if is_instance_valid(br) and br.is_inside_tree():
+			join.call(Vector2(br.a.x, br.a.z), Vector2(br.b.x, br.b.z))
+	var color_of := {}
+	var ribbons: Array[PackedVector3Array] = []
 	var colors: Array[Color] = []
-	for k in _paths.size():
-		colors.append(PATH_COLORS[k % PATH_COLORS.size()])
-	var next_color: Color = PATH_COLORS[_paths.size() % PATH_COLORS.size()]
-	if _pending.size() >= 2:
-		all.append(_pending)
-		colors.append(next_color)
+	for k in _pieces.size():
+		var piece := _pieces[k]
+		var group: String = find.call(_key(piece[0]))
+		if not color_of.has(group):
+			color_of[group] = PATH_COLORS[color_of.size() % PATH_COLORS.size()]
+		var color: Color = color_of[group]
+		color.a = 0.85 if _on_route.has(k) else 0.3
+		for tip in [piece[0], piece[piece.size() - 1]]:
+			var br := _bridge_at(tip)
+			if br != null and crossed.get(br, 0.0) < color.a:
+				crossed[br] = color.a
+				var deck := PackedVector3Array()
+				var steps := maxi(4, ceili(br.length() / 3.0))
+				for j in steps + 1:
+					deck.append(br.point_at(j / float(steps)) + Vector3.UP * 0.35)
+				ribbons.append(deck)
+				colors.append(color)
+		var on_land := PackedVector3Array()
+		for q in piece:
+			on_land.append(Vector3(q.x, NAN, q.y))
+		ribbons.append(on_land)
+		colors.append(color)
 	if _stroke.size() >= 2:
-		all.append(_stroke)
-		colors.append(next_color if _continuing else Color(1, 1, 1))
-	for k in all.size():
-		var color := colors[k]
-		color.a = 0.85
-		for piece in _path_pieces(all[k]):
-			_path_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
-			for j in piece.size():
-				var along := (piece[mini(j + 1, piece.size() - 1)] - piece[maxi(j - 1, 0)]).normalized()
-				var side := Vector2(-along.y, along.x) * 0.9
-				for s: float in [-1.0, 1.0]:
-					var q := piece[j] + side * s
-					_path_mesh.surface_set_color(color)
-					# (On the island on top there: a path may run up onto a higher one.)
-					_path_mesh.surface_add_vertex(Vector3(q.x, Game.top_ground_at(q.x, q.y, false).surface_height(q.x, q.y) + 0.5, q.y))
-			_path_mesh.surface_end()
+		var drawn := PackedVector3Array()
+		for q in _stroke:
+			drawn.append(Vector3(q.x, NAN, q.y))
+		ribbons.append(drawn)
+		colors.append(Color(1, 1, 1, 0.85))
+	for k in ribbons.size():
+		var line := ribbons[k]
+		_path_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+		for j in line.size():
+			var along := Vector2(line[mini(j + 1, line.size() - 1)].x - line[maxi(j - 1, 0)].x, line[mini(j + 1, line.size() - 1)].z - line[maxi(j - 1, 0)].z).normalized()
+			var side := Vector2(-along.y, along.x) * 0.9
+			for s: float in [-1.0, 1.0]:
+				var q := Vector2(line[j].x, line[j].z) + side * s
+				# (On the island on top there: a path may run up onto a higher
+				# one. A ribbon over a bridge keeps to its deck.)
+				var y := line[j].y if not is_nan(line[j].y) else Game.top_ground_at(q.x, q.y, false).surface_height(q.x, q.y) + 0.5
+				_path_mesh.surface_set_color(colors[k])
+				_path_mesh.surface_add_vertex(Vector3(q.x, y, q.y))
+		_path_mesh.surface_end()
+
+
+static func _key(p: Vector2) -> String:
+	return "%d,%d" % [roundi(p.x), roundi(p.y)]
 
 
 ## `path` cut where it crosses a bridge (from one end straight to the other).
@@ -1076,9 +1189,7 @@ func _changed() -> void:
 ## Copies the map as it is now, for undo: it is kept only if something
 ## then changes (_keep_undo()), so a click that does nothing is not a step.
 func _begin_undo() -> void:
-	var data := map_data()
-	data["paths"] = _paths.duplicate()
-	_pending_undo = data
+	_pending_undo = map_data()
 
 
 func _keep_undo() -> void:
@@ -1100,7 +1211,6 @@ func undo() -> void:
 		hud.set_status("Nothing to undo.")
 		return
 	_pending_undo = {}
-	_pending = PackedVector2Array()
 	var data: Dictionary = _undo.pop_back()
 	_restoring = true
 	Game.terrain.restore_layers(data)
@@ -1128,9 +1238,7 @@ func undo() -> void:
 	var heights: PackedFloat32Array = data.get("start_heights", PackedFloat32Array())
 	for k in (data.starts as PackedVector2Array).size():
 		_add_start(data.starts[k], heights[k] if k < heights.size() else NAN)
-	_paths.clear()
-	for path: PackedVector2Array in data.paths:
-		_paths.append(path)
+	_set_pieces(data.get("path_pieces", []), data.paths)
 	Art.set_palette(int(data.get("palette", Art.palette_index)))
 	hud.set_palette(Art.palette_index)
 	_restoring = false
@@ -1275,6 +1383,8 @@ func map_data() -> Dictionary:
 		rocks.append([n.global_position.x, n.global_position.z, n.get_meta("seed", 0), n.scale.x, n.global_position.y])
 	data["rocks"] = rocks
 	data["paths"] = _valid_paths()
+	# (The pieces as drawn, for the editor, 0.84.)
+	data["path_pieces"] = _pieces.duplicate()
 	data["palette"] = Art.palette_index
 	# Mini islands, and the trees and rocks on them (0.78).
 	var minis: Array = []

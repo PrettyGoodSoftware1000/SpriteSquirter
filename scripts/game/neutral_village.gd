@@ -244,7 +244,7 @@ func _put_up(kind: String) -> bool:
 	var p: Vector3 = spot
 	spend(info.cost)
 	var terrain := Game.terrain_at(center + Vector3.UP)
-	var h := maxf(terrain.average_height(p, footprint), Terrain.WATER_LEVEL + 0.5)
+	var h := maxf(terrain.average_height(p, footprint), terrain.base_level + Terrain.WATER_LEVEL + 0.5)
 	terrain.apply_brush(Vector3(p.x, h, p.z), footprint + 3.0, Terrain.Brush.FLATTEN, 1.0, h, footprint / (footprint + 3.0))
 	_clear_trees(p, footprint + 1.5)
 	var site := ConstructionSite.new()

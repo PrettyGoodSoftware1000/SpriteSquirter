@@ -72,7 +72,7 @@ func _ready() -> void:
 			Game.add_ground(float(gd.get("base_level", 0.0))).load_map(gd)
 		# (A saved game brings its own goblins.)
 		WorldPopulator.populate_from_map(self, terrain, map, mode == "play" and not Game.session.has("save"))
-		info = {"name": map.name, "starts": map.starts, "start_heights": map.get("start_heights", PackedFloat32Array()), "caves": map.caves, "paths": map.get("paths", []), "from_map": true, "path": Game.session.map_path,
+		info = {"name": map.name, "starts": map.starts, "start_heights": map.get("start_heights", PackedFloat32Array()), "caves": map.caves, "paths": map.get("paths", []), "path_pieces": map.get("path_pieces", []), "from_map": true, "path": Game.session.map_path,
 			"unsaved": not Game.session.get("map_data", {}).is_empty()}
 	elif mode == "editor":
 		# A new map is empty sky (0.78), or a random island if asked for.
@@ -93,9 +93,10 @@ func _ready() -> void:
 	camera_rig.zoom_max = 230.0 * maxf(Terrain.SCALE, 1.0)
 	add_child(camera_rig)
 	Game.camera_rig = camera_rig
-	# The view's height: the first island's, and it stays there (0.82).
+	# The view starts at the first island's height (0.82; zooming moves it to
+	# the land in view, 0.84).
 	camera_rig.height = RtsCamera.first_island_height(terrain)
-	camera_rig.focus_on(Vector3.ZERO, true)
+	camera_rig.focus_on(Vector3(0.0, camera_rig.height, 0.0), true)
 	terrain.changed.connect(_on_terrain_changed.bind(terrain))
 
 	var controller: Node

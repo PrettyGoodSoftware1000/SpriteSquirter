@@ -185,6 +185,25 @@ Now, as on a mini island, the rock begins 1 m under the grass
 little under where the rock begins: under a hill at the edge it is longer,
 earth turning to rock (Terrain._skirt_floor()).
 
+## Camera, starts and gooblin paths (0.84)
+
+- The camera still looks along a level plane, so it does not bob over
+  islands (0.82), but it measures the distance to the land in the middle of
+  the view: that sets the pan speed, and the wheel first moves the plane to
+  that land (the view does not move) and then zooms, so a low island can be
+  zoomed in on as closely as any. It keeps 3 m above any land under it (an
+  island more than 30 m above it counts as one it is under), and the plane
+  rises with it over a higher island. `focus_on()` puts the plane at the
+  point's height.
+- A village on an island below the sea no longer raises its ground up to
+  the sea: the first Storehouse (and neutral villages' buildings) keep
+  above their own island's water (`base_level + WATER_LEVEL`).
+- Gooblin paths are drawn in pieces between caves, starts and bridge ends,
+  each put down on release; bridges join the pieces at their ends, and the
+  ribbon runs over the deck. The map keeps the pieces (`path_pieces`) and
+  the ways they make (`paths`, cave to start, as before); an older map's
+  paths are cut at bridges into pieces.
+
 ## Open questions for the owner (to ask as they come up)
 
 - Should upper islands be buildable by villagers right away, or only once

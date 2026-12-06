@@ -20,6 +20,10 @@ extends RefCounted
 ##                (trees and rocks on the mini islands)
 ##   bridges: [IslandBridge.to_data()]  (0.80: {a: [x, y, z], b: [x, y, z],
 ##                width}, the two ends of each bridge between islands)
+##   paths: [PackedVector2Array]  (the gooblins' ways, each from a cave to a
+##                start; two points in a row at a bridge's two ends cross it)
+##   path_pieces: [PackedVector2Array]  (0.84: the paths as drawn in the
+##                editor, each between a cave, a start or a bridge's end)
 ## Maps never contain buildings: the player's villagers build those.
 
 const DIR := "user://maps/"

@@ -295,7 +295,9 @@ func _raise_first_storehouse() -> void:
 				break
 		if found_spot:
 			break
-	var h := maxf(terrain.average_height(spot, store.footprint), Terrain.WATER_LEVEL + 0.5)
+	# (Above its own ground's water, not the first island's: a start may be on
+	# an island far below it, 0.84.)
+	var h := maxf(terrain.average_height(spot, store.footprint), terrain.base_level + Terrain.WATER_LEVEL + 0.5)
 	terrain.apply_brush(Vector3(spot.x, h, spot.z), store.footprint + 3.0, Terrain.Brush.FLATTEN, 1.0, h, store.footprint / (store.footprint + 3.0))
 	for node in get_tree().get_nodes_in_group("trees"):
 		var t := node as Destructible

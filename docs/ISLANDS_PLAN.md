@@ -146,11 +146,17 @@ island to island without one**.
   ground (it took every building on every ground before).
 - Not yet: burning, breaking or repairing bridges, or villagers building
   them (the owner may want that later).
+- **Gooblins on other islands** (0.81, the owner: gooblins cross bridges to
+  higher or lower islands). A gooblin cave can be put on any island; its
+  gooblins raid over the bridges. A gooblin path painted in the editor is
+  flat (no heights), so `Routes` takes each of its points to be on the
+  walker's own island if that has land there, else on the highest island
+  that has; the editor draws paths on the island on top.
 
 ## Open questions for the owner (to ask as they come up)
 
 - Should upper islands be buildable by villagers right away, or only once
-  a bridge reaches them?
-- Can gooblin caves be put on upper islands?
+  a bridge reaches them? (As it is: a village founded up there builds up
+  there; the player's builders cross bridges to reach them.)
 - Should bridges one day burn, break and be repaired, or be built by
   villagers?

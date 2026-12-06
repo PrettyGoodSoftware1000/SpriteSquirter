@@ -44,11 +44,16 @@ static func find(from: Vector3, to: Vector3, swim := false) -> PackedVector3Arra
 
 
 ## The ground a point is on. A point whose height says nothing (it is not
-## on the ground found there) is taken to be on `fallback`'s.
+## on the ground found there; a gooblin path painted in the editor is flat)
+## is taken to be on `fallback`'s if that has land there, else on the
+## highest island that has.
 static func _ground_of(p: Vector3, fallback: Ground) -> Ground:
 	var g := Game.ground_at(p + Vector3.UP * 0.5, false)
 	if fallback != null and (not g.has_land(p.x, p.z) or absf(g.get_height(p.x, p.z) - p.y) > 4.0):
-		return fallback
+		if fallback.has_land(p.x, p.z):
+			return fallback
+		var top := Game.top_ground_at(p.x, p.z, false)
+		return top if top.has_land(p.x, p.z) else fallback
 	return g
 
 

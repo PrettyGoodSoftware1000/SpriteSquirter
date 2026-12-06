@@ -512,7 +512,6 @@ func _draw_paths() -> void:
 	var all: Array[PackedVector2Array] = _paths.duplicate()
 	if _stroke.size() >= 2:
 		all.append(_stroke)
-	var terrain := Game.terrain
 	for k in all.size():
 		var path := all[k]
 		var color: Color = PATH_COLORS[k % PATH_COLORS.size()] if k < _paths.size() else Color(1, 1, 1)
@@ -524,7 +523,8 @@ func _draw_paths() -> void:
 			for s: float in [-1.0, 1.0]:
 				var q := path[j] + side * s
 				_path_mesh.surface_set_color(color)
-				_path_mesh.surface_add_vertex(Vector3(q.x, terrain.surface_height(q.x, q.y) + 0.5, q.y))
+				# (On the island on top there: a path may run up onto a higher one.)
+				_path_mesh.surface_add_vertex(Vector3(q.x, Game.top_ground_at(q.x, q.y, false).surface_height(q.x, q.y) + 0.5, q.y))
 		_path_mesh.surface_end()
 
 

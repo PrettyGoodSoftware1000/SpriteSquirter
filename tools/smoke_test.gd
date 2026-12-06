@@ -2914,6 +2914,20 @@ func _run() -> void:
 		_check(game.bridges.is_empty() and get_tree().get_nodes_in_group("island_bridges").is_empty(), "undo takes the bridge away")
 		if ends.size() == 3:
 			editor._place_bridge(ends[0], ends[1])
+		# A gooblin cave can go on the high island too (0.81); undo takes it
+		# away and keeps the bridge.
+		if high_up != null:
+			var caves_before := get_tree().get_nodes_in_group("caves").size()
+			editor._set_tool(EditorMode.Tool.CAVE)
+			editor._ground = high_up
+			editor._begin_undo()
+			editor._place_cave(Vector3(-50, high_up.get_height(-50, 50), 50))
+			var high_caves := (editor.map_data().caves as Array).filter(func(c: Dictionary) -> bool: return float(c.get("y", 0.0)) > 45.0)
+			_check(get_tree().get_nodes_in_group("caves").size() == caves_before + 1 and high_caves.size() == 1,
+				"a gooblin cave can go on the high island, and the map keeps it up there")
+			editor.undo()
+			await get_tree().process_frame
+			_check(get_tree().get_nodes_in_group("caves").size() == caves_before and game.bridges.size() == 1, "undo takes the cave away and keeps the bridge")
 		editor._map_name = TEST_MAP
 		path = editor._save()
 		_check(path != "" and FileAccess.file_exists(path), "map saved (%s)" % path)
@@ -3026,6 +3040,31 @@ func _run() -> void:
 			_check(is_instance_valid(walker) and on_deck and game.ground_at(walked_to, false) == high and walked_to.y > 40.0,
 				"someone below walks over the bridge, up onto the high island (%.1f m up, on %s, %.1f m from where they were going)" % [
 					walked_to.y, game.ground_at(walked_to, false).name, walked_to.distance_to(goal)])
+			# And a gooblin raiding from up there comes down over the bridge
+			# (0.81), even to a painted path's point, which has no height.
+			var flat_way: PackedVector3Array = game.find_path(goal, Vector3(foot.x, 0.0, foot.z), true)
+			_check(crosses.call(flat_way), "a gooblin path's point on the island below is reached over the bridge (%d points)" % flat_way.size())
+			var raider_up := WorldPopulator.spawn_villager(game.world_root, high, goal, 0.5, true, false)
+			raider_up.global_position = goal
+			# (Tough enough to get down past the village's fighters.)
+			raider_up.max_hp = 100000.0
+			raider_up.hp = raider_up.max_hp
+			raider_up.start_raid(foot)
+			# (Down past the middle of the bridge, or all the way: at the bottom
+			# the village's fighters may stop it.)
+			var mid_y := bridge.point_at(0.5).y
+			var lowest := INF
+			for k in 160:
+				await _wait(1.0)
+				if not is_instance_valid(raider_up):
+					break
+				if game.ground_at(raider_up.global_position, false) == bridge:
+					lowest = minf(lowest, raider_up.global_position.y)
+				if game.ground_at(raider_up.global_position, false) == game.terrain or lowest < mid_y - 3.0:
+					break
+			var raided_to := raider_up.global_position if is_instance_valid(raider_up) else Vector3.ZERO
+			_check(lowest < mid_y - 3.0 or (lowest < INF and game.ground_at(raided_to, false) == game.terrain),
+				"a gooblin raiding from the high island comes down over the bridge (down to %.1f m on it, its middle at %.1f m)" % [lowest, mid_y])
 
 	if _runs("5"):
 		_section("5")
@@ -3717,8 +3756,8 @@ func _bridge_ends(high: Terrain, center: Vector2) -> Array:
 	var base := Game.terrain
 	var best: Array = []
 	var best_cost := INF
-	var steep: Variant = null
 	for k in 24:
+		var steep: Variant = null
 		var dir := Vector2.from_angle(TAU * k / 24.0)
 		# The end up there: 3 m in from the island's edge, going out this way.
 		var r := 0.0
@@ -3765,12 +3804,10 @@ func _bridge_ends(high: Terrain, center: Vector2) -> Array:
 			if not clear:
 				continue
 			var cost := d / lerpf(1.0, 0.3, clampf((grade - 0.3) / 0.6, 0.0, 1.0))
-			if cost < best_cost:
+			if cost < best_cost and steep != null:
 				best_cost = cost
-				best = [low, top]
-	if best.is_empty():
-		return []
-	return best + [steep]
+				best = [low, top, steep]
+	return best
 
 
 ## Waits `seconds` of game time.

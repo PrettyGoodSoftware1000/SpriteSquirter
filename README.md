@@ -726,7 +726,8 @@ between islands and mini islands and lands on them. People, gooblins and
 walking creatures get from one island to another only over a **bridge**
 (0.80, put down with the editor's Bridge tool): they find their way over
 it when where they are going is on the other side, and walk up or down it
-as on a slope (`docs/ISLANDS_PLAN.md`).
+as on a slope (`docs/ISLANDS_PLAN.md`). A gooblin cave can go on any island
+(0.81), and its gooblins raid over the bridges.
 
 Water flows: lower the ground next to a river or lake and the water runs
 in, and wherever water reaches the edge of the island it pours over as a

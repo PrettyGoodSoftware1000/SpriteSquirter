@@ -173,6 +173,18 @@ island to island without one**.
 - **Waterfalls** ignore shadows cast on them (0.82): an island's shadow
   across one made it look almost see-through.
 
+## Island edges (0.83)
+
+The owner found the big islands' edges too thick, with a grey band half
+way down. The edge was a 10 m wall of rock (the terrain's "skirt", drawn
+with the ground's rock texture), and the layered rock underside began 5 m
+under the edge and no higher than 3 m, so its top showed through the wall.
+Now, as on a mini island, the rock begins 1 m under the grass
+(Terrain.ROCK_DROP) and the edge is a band of earth at least 1.6 m deep
+(SKIRT_DEPTH), drawn with the underside's material, reaching down to a
+little under where the rock begins: under a hill at the edge it is longer,
+earth turning to rock (Terrain._skirt_floor()).
+
 ## Open questions for the owner (to ask as they come up)
 
 - Should upper islands be buildable by villagers right away, or only once

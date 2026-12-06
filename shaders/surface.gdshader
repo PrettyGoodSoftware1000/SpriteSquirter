@@ -21,8 +21,11 @@ uniform float glow_energy = 0.0;
 uniform float halftone = 1.0;
 uniform float cel = 1.0;
 
-instance uniform float burn = 0.0;
-instance uniform vec3 tint : source_color = vec3(1.0);
+// (Each instance uniform has a slot of its own, instance_index: a mesh's
+// outline pass has one too, ink_scale in slot 2, and without set slots
+// it shared slot 0 with `burn`, drawing everything burnt; 0.83.)
+instance uniform float burn : instance_index(0) = 0.0;
+instance uniform vec3 tint : source_color, instance_index(1) = vec3(1.0);
 
 varying vec3 o_pos;
 varying vec3 o_nrm;

@@ -7,8 +7,10 @@ extends Ground
 ## mesh is split into chunks, and editing only rebuilds the chunks it touches.
 ##
 ## `island` marks which samples are land. Everything else is the void: its
-## height is VOID_HEIGHT and it is not drawn. Where the land ends, a rock
-## skirt hangs down from the edge, and the rocky underside hangs below that.
+## height is VOID_HEIGHT and it is not drawn. Where the land ends, a short
+## band of earth hangs down from the edge (0.83: it was a 10 m wall of rock),
+## and the layered rock underside (IslandRock) begins just under it, as on
+## a mini island.
 ## The land can be grown with paint_land() and whole islands put down with
 ## stamp_island() (map editor; a new editor map starts blank, generate_blank()).
 ##
@@ -56,8 +58,14 @@ const MIN_HEIGHT := -10.0
 const MAX_HEIGHT := 60.0
 const VOID_HEIGHT := -60.0
 const NO_WATER := -1000.0
-## How far the rock skirt hangs below the edge of the land.
-const SKIRT_DEPTH := 10.0
+## How far the band of earth hangs below the edge of the land (at least:
+## it reaches down to the rock under it, see _skirt_floor()).
+const SKIRT_DEPTH := 1.6
+## How far under the edge's ground the rock underside begins (IslandRock's
+## top_drop), and how far round an edge sample the band looks for the
+## lowest edge near it (the rock's top follows the lowest edge there).
+const ROCK_DROP := 1.0
+const SKIRT_REACH := 8
 ## Generated beaches fade out at this height.
 const BEACH_HEIGHT := 1.1
 ## Water deeper than this counts as water for walking and building.
@@ -983,11 +991,13 @@ func _land_sample(source: PackedFloat32Array, i: int, j: int, fallback: float) -
 
 
 func _mark_dirty(i0: int, j0: int, i1: int, j1: int) -> void:
-	# Normals and skirts use neighbouring samples, so widen the range a little.
-	var cx0 := clampi(floori((i0 - 2) / float(CHUNK)), 0, CHUNKS - 1)
-	var cx1 := clampi(floori((i1 + 2) / float(CHUNK)), 0, CHUNKS - 1)
-	var cz0 := clampi(floori((j0 - 2) / float(CHUNK)), 0, CHUNKS - 1)
-	var cz1 := clampi(floori((j1 + 2) / float(CHUNK)), 0, CHUNKS - 1)
+	# Normals and the bands of earth round the edge use neighbouring
+	# samples, so widen the range.
+	var w := SKIRT_REACH + 2
+	var cx0 := clampi(floori((i0 - w) / float(CHUNK)), 0, CHUNKS - 1)
+	var cx1 := clampi(floori((i1 + w) / float(CHUNK)), 0, CHUNKS - 1)
+	var cz0 := clampi(floori((j0 - w) / float(CHUNK)), 0, CHUNKS - 1)
+	var cz1 := clampi(floori((j1 + w) / float(CHUNK)), 0, CHUNKS - 1)
 	for cz in range(cz0, cz1 + 1):
 		for cx in range(cx0, cx1 + 1):
 			_dirty[cz * CHUNKS + cx] = true
@@ -1106,6 +1116,10 @@ func _build_chunk(cx: int, cz: int) -> void:
 			k += 1
 
 	var indices := PackedInt32Array()
+	# The bands of earth round the edge: a mesh of their own, drawn like the
+	# rock under them (Art.nature("underside"), coloured by vertex).
+	var skirt := MeshBuilder.new()
+	var floors := {}
 	for lj in CHUNK:
 		for li in CHUNK:
 			var i := cx * CHUNK + li
@@ -1121,16 +1135,16 @@ func _build_chunk(cx: int, cz: int) -> void:
 				indices.append_array(PackedInt32Array([a, b, c]))
 			if has_b:
 				indices.append_array(PackedInt32Array([b, d, c]))
-			# A rock skirt hangs from every drawn edge with no triangle on its
-			# other side. Each square owns its top, left and diagonal edges.
+			# A band of earth hangs from every drawn edge with no triangle on
+			# its other side. Each square owns its top, left and diagonal edges.
 			var up := _tri_b(i, j - 1)
 			var left := _tri_b(i - 1, j)
 			if has_a != up:
-				_add_skirt(verts, normals, indices, _vertex(i, j), _vertex(i + 1, j), _vertex(i, j + 1) if has_a else _vertex(i + 1, j - 1))
+				_add_skirt(skirt, Vector2i(i, j), Vector2i(i + 1, j), _vertex(i, j + 1) if has_a else _vertex(i + 1, j - 1), floors)
 			if has_a != left:
-				_add_skirt(verts, normals, indices, _vertex(i, j), _vertex(i, j + 1), _vertex(i + 1, j) if has_a else _vertex(i - 1, j + 1))
+				_add_skirt(skirt, Vector2i(i, j), Vector2i(i, j + 1), _vertex(i + 1, j) if has_a else _vertex(i - 1, j + 1), floors)
 			if has_a != has_b:
-				_add_skirt(verts, normals, indices, _vertex(i + 1, j), _vertex(i, j + 1), _vertex(i, j) if has_a else _vertex(i + 1, j + 1))
+				_add_skirt(skirt, Vector2i(i + 1, j), Vector2i(i, j + 1), _vertex(i, j) if has_a else _vertex(i + 1, j + 1), floors)
 
 	var idx := cz * CHUNKS + cx
 	var mi := _chunks[idx]
@@ -1161,26 +1175,69 @@ func _build_chunk(cx: int, cz: int) -> void:
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	mesh.surface_set_material(0, _mat_terrain)
+	if not skirt.is_empty():
+		var band := skirt.commit()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, band.surface_get_arrays(0))
+		mesh.surface_set_material(1, Art.nature("underside"))
 	mi.mesh = mesh
 
 
-## A wall of rock hanging SKIRT_DEPTH below the edge p0-p1, facing away
-## from `inside` (a point on the land side).
-func _add_skirt(verts: PackedVector3Array, normals: PackedVector3Array, indices: PackedInt32Array,
-		p0: Vector3, p1: Vector3, inside: Vector3) -> void:
+## A band of earth hanging from the edge between samples `s0` and `s1`
+## down to the rock under it (_skirt_floor()), facing away from `inside` (a
+## point on the land side). Earth at the top; where it is long (a hill at
+## the edge), it turns to rock further down. `floors` keeps each sample's
+## floor for the chunk.
+func _add_skirt(mb: MeshBuilder, s0: Vector2i, s1: Vector2i, inside: Vector3, floors: Dictionary) -> void:
+	var p0 := _vertex(s0.x, s0.y)
+	var p1 := _vertex(s1.x, s1.y)
 	var edge := p1 - p0
 	var out := Vector3(edge.z, 0.0, -edge.x).normalized()
 	if out.dot(inside - p0) > 0.0:
 		out = -out
-	var b0 := p0 - Vector3.UP * SKIRT_DEPTH
-	var b1 := p1 - Vector3.UP * SKIRT_DEPTH
-	var base := verts.size()
-	verts.append_array(PackedVector3Array([p0, p1, b0, b1]))
-	normals.append_array(PackedVector3Array([out, out, out, out]))
-	if (p1 - p0).cross(b0 - p0).dot(out) < 0.0:
-		indices.append_array(PackedInt32Array([base, base + 1, base + 2, base + 1, base + 3, base + 2]))
+	if not floors.has(s0):
+		floors[s0] = _skirt_floor(s0.x, s0.y)
+	if not floors.has(s1):
+		floors[s1] = _skirt_floor(s1.x, s1.y)
+	var f0: float = floors[s0]
+	var f1: float = floors[s1]
+	# Rows down the band: the top, (the foot of the earth,) the bottom.
+	var rows := [[p0, p1, IslandRock.EARTH]]
+	if minf(p0.y - f0, p1.y - f1) > SKIRT_DEPTH + 1.0:
+		rows.append([p0 + Vector3.DOWN * SKIRT_DEPTH, p1 + Vector3.DOWN * SKIRT_DEPTH, IslandRock.EARTH])
+		rows.append([Vector3(p0.x, f0, p0.z), Vector3(p1.x, f1, p1.z), IslandRock.LAYER_B])
 	else:
-		indices.append_array(PackedInt32Array([base, base + 2, base + 1, base + 1, base + 2, base + 3]))
+		rows.append([Vector3(p0.x, f0, p0.z), Vector3(p1.x, f1, p1.z), IslandRock.EARTH.darkened(0.1)])
+	var forward := (p1 - p0).cross(Vector3.DOWN).dot(out) < 0.0
+	var prev := PackedInt32Array()
+	for row: Array in rows:
+		mb.color = row[2]
+		var a := mb._v(row[0], out)
+		var b := mb._v(row[1], out)
+		if not prev.is_empty():
+			if forward:
+				mb._quad(prev[0], prev[1], a, b)
+			else:
+				mb._quad(prev[1], prev[0], b, a)
+		prev = PackedInt32Array([a, b])
+	mb.color = Color.WHITE
+
+
+## How far down the band of earth at edge sample (i, j) hangs: a little
+## under where the rock underside begins there, which follows the lowest
+## edge round it (Terrain._add_piece_underside()); at least SKIRT_DEPTH.
+func _skirt_floor(i: int, j: int) -> float:
+	var h := heights[j * N + i]
+	var low := h
+	for dj in range(-SKIRT_REACH, SKIRT_REACH + 1, 2):
+		for di in range(-SKIRT_REACH, SKIRT_REACH + 1, 2):
+			var si := i + di
+			var sj := j + dj
+			if si < 1 or sj < 1 or si >= SIZE or sj >= SIZE:
+				continue
+			var k := sj * N + si
+			if island[k] == 1 and (island[k + 1] == 0 or island[k - 1] == 0 or island[k + N] == 0 or island[k - N] == 0):
+				low = minf(low, heights[k])
+	return minf(h - SKIRT_DEPTH, low - ROCK_DROP - 0.8)
 
 
 ## Flat water surfaces over every square that touches water.
@@ -1329,7 +1386,7 @@ func _add_piece_underside(mb: MeshBuilder, piece: Array[int]) -> void:
 	if mean < 2.0:
 		return
 	var depth := (10.0 + 0.4 * mean) * (1.0 + 0.15 * _edge_noise.get_noise_2d(centre.x * 0.1, centre.y * 0.1))
-	IslandRock.add(mb, centre, widest, rim, depth, world_seed + roundi(centre.x * 7.0 + centre.y * 13.0), 5.0, 3.0)
+	IslandRock.add(mb, centre, widest, rim, depth, world_seed + roundi(centre.x * 7.0 + centre.y * 13.0), ROCK_DROP)
 
 
 ## A waterfall wherever water reaches the edge of the land.

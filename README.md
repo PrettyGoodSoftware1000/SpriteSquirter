@@ -718,6 +718,9 @@ Every island has a deep underside of layered rock hanging under it
 (after the owner's concept art): a band of earth with roots dangling out
 under the grass, layers of rock each standing out a little, ridges
 running down, stalactites, and a few long points (`world/island_rock.gd`).
+On the big islands, as on the mini islands, the rock begins just under the
+grass: the edge is a short band of earth (0.83; it used to be a 10 m wall
+of rock with the underside starting halfway down it).
 The small islands floating round a random island are mini islands too.
 
 Islands at other heights (0.79) are grounds of their own: villages can be
@@ -829,6 +832,17 @@ the kind back as it was built, **Copy** puts its numbers on the clipboard
 (to keep, or to have them made the kind's look for good), and **Close**
 or Esc closes it. Changes last for the game, not in a save
 (`scripts/ui/model_tweak.gd`).
+
+**Export** (0.83) saves the kind's slider values to `ModelTweaks.txt` in
+the project folder, one line a kind (the same line Copy gives:
+`kind: outline 1.20, cel 0.80, ...`). Every kind listed there is drawn
+that way from then on, in every game, so exporting is how a look is kept;
+Export again to change it, or edit or delete its line by hand. **Apply
+saved settings...** lists every kind saved there; pick one and its values
+go on the kind that is open (the sliders it has), to try one model's look
+on another (Export to keep it). The file is read again each time the
+panel opens. (An exported game, which cannot write into its own folder,
+keeps its file in the user folder.)
 
 In the **test environment**, shift-click a giant (no checkbox needed) for
 the same panel on the creature: Outline, Cel shading, Halftone dots, Ink
@@ -957,7 +971,7 @@ NeutralVillages/           The owner's build orders for neutral villages (Neutra
   ui/cost_bolts.gd         The red lightning round a spell's cost while Overcast can cast it
   ui/cooldown_fill.gd      The band that rises over a spell's square while it cools down
   editor/editor_mode.gd    The map editor's tools and saving
-  world/terrain.gd         Island heightmap (any map size), land mask and rock skirt, water; an island at another height is a Terrain of its own
+  world/terrain.gd         Island heightmap (any map size), land mask and band of earth round its edge, water; an island at another height is a Terrain of its own
   world/ground.gd          What every ground answers (heights, water, land): the Terrain, upper islands and mini islands
                            layer that flows and pours off the edge, paint layers, sculpting
   world/grass.gd           Instanced grass with distance-based detail

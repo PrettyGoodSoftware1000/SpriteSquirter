@@ -13,6 +13,13 @@ extends PanelContainer
 ##
 ## (0.78) It opens on a creature too: shift-click a giant in the test
 ## environment (open_on()); every giant of that kind there changes.
+##
+## (0.83) Export writes the kind's slider values to ModelTweaks.txt (one
+## line a kind, as Copy gives it: "kind: id value, id value, ..."), and
+## every kind saved there is drawn that way from then on, in every game
+## (apply_key()). "Apply saved..." puts any saved line's values on the kind
+## that is open, so one model's look can go on others. The file can be
+## edited by hand; it is read again each time the panel opens.
 
 ## [id, label, lowest, highest, step]. "outline" is the width of the ink
 ## outline (the material's next pass); "roughness" is a Vibrant model's
@@ -50,11 +57,25 @@ static var _copies := {}
 ## materials of its own (each creature has its own) gets them too.
 static var _values := {}
 
+## The settings file (0.83). Run from the project, it is the project's own
+## (so it can go into the game); an exported game cannot write there, so it
+## keeps its own in user://, read after the project's. (The smoke test
+## points this at a file of its own.)
+const FILE := "res://ModelTweaks.txt"
+const USER_FILE := "user://ModelTweaks.txt"
+static var file_path := ""
+## key -> {slider id: value}, as saved in the file; read when first needed.
+static var _saved := {}
+static var _saved_read := false
+
 ## The key (a building's kind) being tweaked.
 var kind := ""
 var _title: Label
 var _rows: VBoxContainer
 var _note: Label
+var _saved_list: OptionButton
+## The keys behind _saved_list's items (item k is _saved_keys[k - 1]).
+var _saved_keys: PackedStringArray = []
 var _was_paused := false
 var _camera_mode := Node.PROCESS_MODE_INHERIT
 ## The panel opens at the top, just right of this one (the HUD's village
@@ -79,13 +100,24 @@ func _init() -> void:
 	box.add_child(_rows)
 	var buttons := HBoxContainer.new()
 	box.add_child(buttons)
-	for entry: Array in [["Reset", _reset], ["Copy", _copy_values], ["Close (Esc)", close]]:
+	for entry: Array in [["Reset", _reset], ["Copy", _copy_values], ["Export", export_values], ["Close (Esc)", close]]:
 		var b := Button.new()
 		b.text = entry[0]
 		b.focus_mode = Control.FOCUS_NONE
 		b.add_theme_font_size_override("font_size", 12)
 		b.pressed.connect(entry[1])
+		if entry[0] == "Export":
+			b.tooltip_text = "Save these settings to ModelTweaks.txt: every one of this kind looks like this from now on."
 		buttons.add_child(b)
+	_saved_list = OptionButton.new()
+	_saved_list.focus_mode = Control.FOCUS_NONE
+	_saved_list.add_theme_font_size_override("font_size", 12)
+	_saved_list.tooltip_text = "Put another model's saved settings (ModelTweaks.txt) on this one."
+	_saved_list.item_selected.connect(func(index: int) -> void:
+		if index > 0:
+			apply_saved(_saved_keys[index - 1])
+		_saved_list.select(0))
+	box.add_child(_saved_list)
 	_note = Label.new()
 	_note.add_theme_font_size_override("font_size", 11)
 	_note.modulate = Color(1, 1, 1, 0.7)
@@ -114,6 +146,8 @@ func open_on(key: String, title: String, nodes: Array[Node]) -> void:
 	_title.text = title
 	position = Vector2(beside.get_global_rect().end.x + 8.0 if beside != null else 10.0, 10.0)
 	_build_rows()
+	read_saved()
+	_fill_saved_list()
 	_note.text = ""
 	if not visible:
 		_was_paused = get_tree().paused
@@ -258,10 +292,16 @@ static func apply(b: Node) -> void:
 	apply_key(b, String(b.get_meta("kind", "")))
 
 
-## `node` wears the tweaked materials of key `key`, if it has been tweaked.
+## `node` wears the tweaked materials of key `key`, if it has been tweaked
+## (in this game, or saved in ModelTweaks.txt).
 static func apply_key(node: Node, key: String) -> void:
 	if not _copies.has(key):
-		return
+		if not _saved_read:
+			read_saved()
+		if not _saved.has(key):
+			return
+		_copies[key] = {}
+		_values[key] = (_saved[key] as Dictionary).duplicate()
 	var map: Dictionary = _copies[key]
 	var before := map.size()
 	_swap(node, map, true)
@@ -321,17 +361,136 @@ func _reset() -> void:
 
 ## The numbers, one line, onto the clipboard (to keep or pass on).
 func _copy_values() -> void:
-	var mats := materials(kind)
-	var parts := PackedStringArray()
+	var line := line_of(kind, values_now(kind))
+	DisplayServer.clipboard_set(line)
+	_note.text = "Copied: " + line
+
+
+## The slider values of `of_kind`'s materials now, slider id -> value.
+static func values_now(of_kind: String) -> Dictionary:
+	var mats := materials(of_kind)
+	var out := {}
 	for s: Array in SLIDERS:
 		for m in mats:
 			var v: Variant = value_of(m, s[0])
 			if v != null:
-				parts.append("%s %s" % [s[0], _num(float(v))])
+				out[s[0]] = float(v)
 				break
-	var line := "%s: %s" % [kind, ", ".join(parts)]
-	DisplayServer.clipboard_set(line)
-	_note.text = "Copied: " + line
+	return out
+
+
+## One line of the settings file (and of Copy): "kind: id value, ...".
+static func line_of(of_kind: String, values: Dictionary) -> String:
+	var parts := PackedStringArray()
+	for id: String in values:
+		parts.append("%s %s" % [id, _num(float(values[id]))])
+	return "%s: %s" % [of_kind, ", ".join(parts)]
+
+
+## A line of the settings file as [kind, {slider id: value}], or [] if it
+## is not one (a comment or blank).
+static func parse_line(line: String) -> Array:
+	var text := line.strip_edges()
+	var colon := text.find(":")
+	if text == "" or text.begins_with("#") or colon < 1:
+		return []
+	var values := {}
+	for part in text.substr(colon + 1).split(",", false):
+		var bits := part.strip_edges().split(" ", false)
+		if bits.size() == 2 and bits[1].is_valid_float():
+			values[bits[0]] = bits[1].to_float()
+	return [text.substr(0, colon).strip_edges(), values]
+
+
+static func _files() -> PackedStringArray:
+	if file_path != "":
+		return PackedStringArray([file_path])
+	if OS.has_feature("template"):
+		return PackedStringArray([FILE, USER_FILE])
+	return PackedStringArray([FILE])
+
+
+## (Re)reads the saved settings (ModelTweaks.txt).
+static func read_saved() -> void:
+	_saved_read = true
+	_saved.clear()
+	for path in _files():
+		if not FileAccess.file_exists(path):
+			continue
+		for line in FileAccess.get_file_as_string(path).split("\n"):
+			var entry := parse_line(line)
+			if not entry.is_empty() and not (entry[1] as Dictionary).is_empty():
+				_saved[entry[0]] = entry[1]
+
+
+## The saved settings of every kind, key -> {slider id: value}.
+static func saved() -> Dictionary:
+	if not _saved_read:
+		read_saved()
+	return _saved
+
+
+## Writes the open kind's settings to the file (its line replaced, or
+## added), so every one of the kind is drawn that way from now on.
+func export_values() -> void:
+	var values := values_now(kind)
+	if values.is_empty():
+		return
+	var path := _files()[_files().size() - 1]
+	var lines := PackedStringArray()
+	if FileAccess.file_exists(path):
+		lines = FileAccess.get_file_as_string(path).split("\n")
+	else:
+		lines = PackedStringArray(["# Tweak Models settings (the dev menu's Tweak Models, Export button).",
+			"# One line a model: its kind, then each slider and its value. Every model",
+			"# of a kind listed here is drawn this way. Lines can be edited or deleted.", ""])
+	var line := line_of(kind, values)
+	var found := false
+	for k in lines.size():
+		var entry := parse_line(lines[k])
+		if not entry.is_empty() and entry[0] == kind:
+			lines[k] = line
+			found = true
+			break
+	if not found:
+		while not lines.is_empty() and lines[lines.size() - 1].strip_edges() == "":
+			lines.remove_at(lines.size() - 1)
+		lines.append(line)
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f == null:
+		_note.text = "Could not write %s." % path
+		return
+	f.store_string("\n".join(lines) + "\n")
+	f.close()
+	read_saved()
+	_fill_saved_list()
+	_note.text = "Saved to %s." % path.get_file()
+
+
+## Puts the saved settings of `key` on the open kind (the sliders it has).
+func apply_saved(key: String) -> void:
+	var values: Dictionary = saved().get(key, {})
+	for id: String in values:
+		set_value(kind, id, float(values[id]))
+	_build_rows()
+	_note.text = "%s's settings put on these." % _title_of(key)
+
+
+func _fill_saved_list() -> void:
+	_saved_list.clear()
+	_saved_list.add_item("Apply saved settings...")
+	_saved_keys.clear()
+	var keys := saved().keys()
+	keys.sort()
+	for key: String in keys:
+		_saved_keys.append(key)
+		_saved_list.add_item(_title_of(key))
+	_saved_list.disabled = _saved_keys.is_empty()
+	_saved_list.select(0)
+
+
+static func _title_of(key: String) -> String:
+	return key.trim_prefix("creature:").capitalize() if key.begins_with("creature:") else BuildingCatalog.title(key)
 
 
 static func _num(v: float) -> String:

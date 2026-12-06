@@ -48,6 +48,10 @@ func _ready() -> void:
 
 func _run() -> void:
 	await get_tree().process_frame
+	# Tweak Models' saved settings: a file of the test's own, not the game's.
+	ModelTweak.file_path = "user://smoke_model_tweaks.txt"
+	DirAccess.remove_absolute(ModelTweak.file_path)
+	ModelTweak.read_saved()
 	var game := Game
 	var speed := SPEED
 	for arg in OS.get_cmdline_user_args():
@@ -973,12 +977,70 @@ func _run() -> void:
 			and is_equal_approx(float((tweak_mat_a.next_pass as ShaderMaterial).get_shader_parameter("width")), 0.1)
 			and is_equal_approx(float(ModelTweak.value_of(other_mat, "cel")), 1.0),
 			"Tweak Models (off at first): shift-click a building and its kind's sliders change every one of it, while the game waits")
-		play.hud._tweak_check.button_pressed = false
+		# Export saves the kind's settings to the file; they go on every one
+		# of it made later (a new game too), and on another kind with
+		# "Apply saved settings...".
+		play.hud.model_tweak.open(tweak_a)
+		play.hud.model_tweak.export_values()
+		var saved_text := FileAccess.get_file_as_string(ModelTweak.file_path)
+		var listed := play.hud.model_tweak._saved_keys.has("test_windmill_light")
+		play.hud.model_tweak.close()
 		ModelTweak._copies.erase("test_windmill_light")
 		ModelTweak._values.erase("test_windmill_light")
+		ModelTweak._saved_read = false
+		var tweak_c := BuildingFactory.create("test_windmill_light", RandomNumberGenerator.new())
+		var tweak_mat_c := (tweak_c.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).get_surface_override_material(0) as ShaderMaterial
+		game.world_root.add_child(tweak_other)
+		play.hud.model_tweak.open(tweak_other)
+		play.hud.model_tweak.apply_saved("test_windmill_light")
+		var other_now := (tweak_other.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).get_surface_override_material(0) as ShaderMaterial
+		play.hud.model_tweak.close()
+		_check(saved_text.contains("test_windmill_light: ") and saved_text.contains("cel 0.25") and saved_text.contains("outline 0.10") and listed
+			and tweak_mat_c != null and is_equal_approx(float(tweak_mat_c.get_shader_parameter("cel")), 0.25)
+			and is_equal_approx(float((tweak_mat_c.next_pass as ShaderMaterial).get_shader_parameter("width")), 0.1)
+			and is_equal_approx(float(ModelTweak.value_of(other_now, "cel")), 0.25),
+			"Tweak Models' Export saves a kind's sliders to ModelTweaks.txt; later ones of it (and new games) wear them, and Apply saved puts them on another kind")
+		play.hud._tweak_check.button_pressed = false
+		for tweaked: String in ["test_windmill_light", "test_windmill_cel"]:
+			ModelTweak._copies.erase(tweaked)
+			ModelTweak._values.erase(tweaked)
+		DirAccess.remove_absolute(ModelTweak.file_path)
+		ModelTweak.read_saved()
 		tweak_a.queue_free()
 		tweak_b.free()
-		tweak_other.free()
+		tweak_c.free()
+		tweak_other.queue_free()
+		# (0.83) Each instance uniform has a slot of its own: the outline's
+		# ink_scale shared burn's, and drew every tree, rock and building burnt.
+		var surface_code := Art.shader("surface").code
+		var outline_code := Art.shader("outline").code
+		var tree_mesh: MeshInstance3D = null
+		for t in get_tree().get_nodes_in_group("trees"):
+			var found := (t as Node).find_children("*", "MeshInstance3D", true, false)
+			if not found.is_empty():
+				tree_mesh = found[0]
+				break
+		_check(surface_code.contains("burn : instance_index(0)") and surface_code.contains("instance_index(1)") and outline_code.contains("ink_scale : instance_index(2)")
+			and tree_mesh != null and float(tree_mesh.get_instance_shader_parameter("burn") if tree_mesh.get_instance_shader_parameter("burn") != null else 0.0) == 0.0,
+			"trees, rocks and buildings are not drawn burnt: burn, tint and the outline's ink_scale each have their own instance slot")
+		# (0.83) The island's edge: a short band of earth, drawn like the
+		# rock under it, which begins just under the grass.
+		var land := game.terrain
+		var edge_k := -1
+		for k in range(Terrain.N + 1, land.island.size() - Terrain.N - 1):
+			if land.island[k] == 1 and (land.island[k + 1] == 0 or land.island[k - 1] == 0 or land.island[k + Terrain.N] == 0 or land.island[k - Terrain.N] == 0):
+				edge_k = k
+				break
+		var band_ok := edge_k >= 0
+		var band_depth := 0.0
+		if band_ok:
+			var ei := edge_k % Terrain.N
+			var ej := edge_k / Terrain.N
+			band_depth = land.heights[edge_k] - land._skirt_floor(ei, ej)
+			var chunk := land._chunks[mini(ej / Terrain.CHUNK, Terrain.CHUNKS - 1) * Terrain.CHUNKS + mini(ei / Terrain.CHUNK, Terrain.CHUNKS - 1)]
+			band_ok = (chunk.mesh != null and chunk.mesh.get_surface_count() == 2 and chunk.mesh.surface_get_material(1) == Art.nature("underside")
+				and band_depth >= Terrain.SKIRT_DEPTH - 0.01 and band_depth < 30.0)
+		_check(band_ok, "the island's edge is a short band of earth over the rock (%.1f m here), not a 10 m wall" % band_depth)
 		# A small creature's ink outline is thin; a grown one's full.
 		var beast_size_was := play.creature.size
 		play.creature.size = Creature.START_SIZE

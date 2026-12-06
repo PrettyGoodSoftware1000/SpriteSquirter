@@ -25,8 +25,9 @@ const ROOT := Color(0.42, 0.3, 0.2)
 ## Adds the rock to `mb`. `center` is the middle of the island (x, z) and
 ## `top` how far under the edge's ground the rock begins; `depth` is how
 ## far down the body reaches below that (the points go further). `cap`
-## limits how high the rock's top may be (the terrain's land has a skirt
-## of rock to 10 m under its edge, so its rock begins under that).
+## limits how high the rock's top may be. (The terrain's land has a band of
+## earth a little way under its edge, and its rock begins just under the
+## grass as a mini island's does, 0.83.)
 static func add(mb: MeshBuilder, center: Vector2, reach: PackedFloat32Array, rim: PackedFloat32Array, depth: float,
 		seed_value: int, top_drop := 5.0, cap := 1000.0, detail := 1.0) -> void:
 	var bins := reach.size()

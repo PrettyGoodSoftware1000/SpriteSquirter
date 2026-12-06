@@ -39,6 +39,35 @@ static func make(from: Vector3, to: Vector3, w := DEFAULT_WIDTH) -> IslandBridge
 	return br
 
 
+## How far round each end the ground is kept easy to walk (0.82): the
+## PathGrid does not count rock slopes there, walkers step over them, and
+## nothing is built there (see Game.near_bridge_end()).
+const END_CLEAR := 3.0
+
+
+## The bridge whose two ends are `p` and `q` (either way round, within a
+## metre), or null. (A gooblin path crossing a bridge keeps its two ends.)
+static func joining(p: Vector2, q: Vector2) -> IslandBridge:
+	for br in Game.bridges:
+		if not is_instance_valid(br):
+			continue
+		var ea := Vector2(br.a.x, br.a.z)
+		var eb := Vector2(br.b.x, br.b.z)
+		if (ea.distance_to(p) < 1.0 and eb.distance_to(q) < 1.0) or (eb.distance_to(p) < 1.0 and ea.distance_to(q) < 1.0):
+			return br
+	return null
+
+
+## The end of this bridge at x/z `p` (within a metre): a or b.
+func end_at(p: Vector2) -> Vector3:
+	return a if Vector2(a.x, a.z).distance_to(p) < Vector2(b.x, b.z).distance_to(p) else b
+
+
+## The other end from the one at x/z `p`.
+func other_end(p: Vector2) -> Vector3:
+	return b if Vector2(a.x, a.z).distance_to(p) < Vector2(b.x, b.z).distance_to(p) else a
+
+
 ## The steepest the straight line from `from` to `to` is (rise over run).
 static func grade_of(from: Vector3, to: Vector3) -> float:
 	var run := Vector2(to.x - from.x, to.z - from.z).length()

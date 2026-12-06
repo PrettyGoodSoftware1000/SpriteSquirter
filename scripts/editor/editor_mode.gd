@@ -37,7 +37,7 @@ const TOOL_HINTS := [
 	"Click or hold to place rocks. Rocks give stone.",
 	"Hold left mouse to remove trees, rocks, start locations and caves inside the brush.",
 	"Click on low ground and drag into a hill: everything under the brush is sliced down to the height where you clicked, leaving a sheer cliff nobody can climb.",
-	"Draw the way the gooblins take: hold left mouse from a gooblin cave and drag to a start location (or the other way). A cave and a start can have several paths. Right-click (or Shift+click) a path to remove it.",
+	"Draw the way the gooblins take: hold left mouse from a gooblin cave and drag to a start location (or the other way). To cross a bridge, draw to one end of it and let go; then press at its other end and draw on, in the same colour. A cave and a start can have several paths. Right-click (or Shift+click) a path to remove it.",
 	"Click to put down a floating island, the size of the outline (Ctrl + wheel or type the diameter). Generate hills, trees and rocks as you like. Land already there stays. After the first, choose each island's height: type it, or hold Shift, press the mouse and drag up or down (it is put down when you let go). A higher or lower island may hang over another, at least 8 m clear of it (the outline turns red when it is too close).",
 	"Click to put down a mini island, its top at the height shown: type it, or hold Shift, press the mouse and drag up or down (it is put down when you let go). Ctrl + wheel or type its diameter. Plant trees and rocks on it with those tools. Right-click one to remove it.",
 	"Press the mouse on land and drag to land on another island (or elsewhere on this one): a wide plank bridge is put down when you let go. Villagers, gooblins and walking creatures cross bridges; without one they cannot get from island to island. No steeper than 45 degrees (the outline turns red). Ctrl + wheel or type the width. Right-click a bridge to remove it.",
@@ -57,6 +57,9 @@ const PATH_COLORS := [Color(1.0, 0.3, 0.25), Color(0.3, 0.7, 1.0), Color(1.0, 0.
 	Color(0.3, 1.0, 0.9), Color(1.0, 0.6, 0.2), Color(0.7, 0.5, 1.0)]
 ## A path's ends must be this near a cave and a start location.
 const PATH_SNAP := 30.0
+## A path stroke ending (or starting) this near a bridge's end (0.82) goes
+## over the bridge (plus half the bridge's width).
+const BRIDGE_SNAP := 8.0
 const BRUSH_MIN := 3.0
 const BRUSH_MAX := 30.0
 const START_SPACING := 14.0
@@ -93,6 +96,14 @@ var _paths: Array[PackedVector2Array] = []
 ## The path being drawn.
 var _stroke := PackedVector2Array()
 var _drawing := false
+## A path drawn up to a bridge (0.82): it waits there, in its colour, for
+## the next stroke to carry it on from the bridge's other end (`_exit`).
+## `_pending_head` is what it began at: "cave" or "start".
+var _pending := PackedVector2Array()
+var _pending_head := ""
+var _exit := Vector2.ZERO
+## True while the stroke being drawn carries on the waiting path.
+var _continuing := false
 var _path_mesh := ImmediateMesh.new()
 var _path_view: MeshInstance3D
 ## Copies of the map from before each change, oldest first.
@@ -302,9 +313,25 @@ func _unhandled_input(event: InputEvent) -> void:
 		Game.pick_ground(get_viewport().get_mouse_position(), false, true)
 		if Game.picked_ground is IslandBridge:
 			_begin_undo()
-			_remove(Game.picked_ground)
+			# Gooblin paths over it go too.
+			var br := Game.picked_ground as IslandBridge
+			var ends := [Vector2(br.a.x, br.a.z), Vector2(br.b.x, br.b.z)]
+			var over := func(path: PackedVector2Array) -> bool:
+				for j in path.size() - 1:
+					if (path[j].distance_to(ends[0]) < 1.0 and path[j + 1].distance_to(ends[1]) < 1.0) 							or (path[j].distance_to(ends[1]) < 1.0 and path[j + 1].distance_to(ends[0]) < 1.0):
+						return true
+				return false
+			var dropped := 0
+			for k in range(_paths.size() - 1, -1, -1):
+				if over.call(_paths[k]):
+					_paths.remove_at(k)
+					dropped += 1
+			if over.call(_pending):
+				_pending = PackedVector2Array()
+			_remove(br)
 			_changed()
-			hud.set_status("Bridge removed.")
+			_draw_paths()
+			hud.set_status("Bridge removed%s." % ("" if dropped == 0 else (", and the gooblin path%s over it" % ("" if dropped == 1 else "s"))))
 
 
 func _set_tool(t: Tool) -> void:
@@ -392,6 +419,10 @@ func _on_click(p: Vector3) -> void:
 					else:
 						_drawing = true
 						_stroke = PackedVector2Array([Vector2(p.x, p.z)])
+						# Begun at the far end of the bridge a path waits at: it carries on.
+						_continuing = not _pending.is_empty() and _stroke[0].distance_to(_exit) < BRIDGE_SNAP + 4.0
+						if _continuing:
+							_stroke[0] = _exit
 				Tool.WATER:
 					var level := _ground.water_level_at(p.x, p.z)
 					_water_level = level if level != Terrain.NO_WATER else p.y
@@ -446,29 +477,83 @@ func _paint(p: Vector3, delta: float) -> void:
 # --- Goblin paths ---------------------------------------------------------------
 
 ## The mouse was let go: keep the stroke if it joins a cave and a start.
+## A stroke may end at a bridge (0.82): then it waits there, and the next
+## stroke, begun at the bridge's other end, carries it on (over more
+## bridges if need be) to a start location or a cave.
 func _finish_path() -> void:
 	_drawing = false
 	var stroke := _stroke
 	_stroke = PackedVector2Array()
-	if stroke.size() >= 2:
-		var cave_a: Variant = _near(stroke[0], "caves")
-		var start_a: Variant = _near(stroke[0], "start_markers")
-		var cave_b: Variant = _near(stroke[stroke.size() - 1], "caves")
-		var start_b: Variant = _near(stroke[stroke.size() - 1], "start_markers")
-		if cave_a == null and cave_b != null and start_a != null:
-			# Drawn from the start to the cave: turn it round.
+	var continuing := _continuing
+	_continuing = false
+	if stroke.size() < 2:
+		_draw_paths()
+		return
+	var head := ""
+	var path := PackedVector2Array()
+	var tail := _path_end(stroke[stroke.size() - 1])
+	if continuing:
+		head = _pending_head
+		path = _pending.duplicate()
+		path.append_array(stroke)
+	else:
+		var first := _path_end(stroke[0])
+		if first.kind == "bridge" and tail.kind in ["cave", "start"]:
+			# Drawn from the bridge back to the cave or the start: turn it round.
 			stroke.reverse()
-			cave_a = cave_b
-			start_b = start_a
-		if cave_a != null and start_b != null:
-			stroke[0] = cave_a
-			stroke[stroke.size() - 1] = start_b
-			_paths.append(stroke)
-			_changed()
-			hud.set_status("Gooblin path %d added. Gooblins from that cave follow it to that start location." % _paths.size())
-		else:
-			hud.set_status("A gooblin path must run between a gooblin cave and a start location (within %d m of each)." % int(PATH_SNAP))
+			var t := first
+			first = tail
+			tail = t
+		if not first.kind in ["cave", "start"]:
+			hud.set_status("A gooblin path must run between a gooblin cave and a start location (within %d m of each), over bridges if need be." % int(PATH_SNAP))
+			_draw_paths()
+			return
+		head = first.kind
+		stroke[0] = first.at
+		path = stroke
+	if tail.kind == "bridge":
+		path[path.size() - 1] = tail.at
+		path.append(tail.exit)
+		_pending = path
+		_pending_head = head
+		_exit = tail.exit
+		hud.set_status("The path waits at the bridge. Draw on from the bridge's other end (where the path's colour shows) to a %s." % ("start location" if head == "cave" else "gooblin cave"))
+	elif tail.kind in ["cave", "start"] and tail.kind != head:
+		path[path.size() - 1] = tail.at
+		if head == "start":
+			# Drawn from the start to the cave: turn it round.
+			path.reverse()
+		_paths.append(path)
+		_pending = PackedVector2Array()
+		_changed()
+		hud.set_status("Gooblin path %d added. Gooblins from that cave follow it to that start location." % _paths.size())
+	else:
+		hud.set_status("A gooblin path must run between a gooblin cave and a start location (within %d m of each), over bridges if need be." % int(PATH_SNAP))
 	_draw_paths()
+
+
+## What the end of a path stroke at `p` meets: {"kind": "cave", "start",
+## "bridge" or "", "at": the point it snaps to, "exit": for a bridge, its
+## other end}. The nearest wins.
+func _path_end(p: Vector2) -> Dictionary:
+	var out := {"kind": "", "at": p, "exit": p}
+	var best := INF
+	for group: String in ["caves", "start_markers"]:
+		var q: Variant = _near(p, group)
+		if q != null and (q as Vector2).distance_to(p) < best:
+			best = (q as Vector2).distance_to(p)
+			out = {"kind": "cave" if group == "caves" else "start", "at": q, "exit": q}
+	for br in Game.bridges:
+		if not is_instance_valid(br):
+			continue
+		for end: Vector3 in [br.a, br.b]:
+			var q := Vector2(end.x, end.z)
+			var d := q.distance_to(p)
+			if d < BRIDGE_SNAP + br.width * 0.5 and d < best:
+				best = d
+				var far := br.other_end(q)
+				out = {"kind": "bridge", "at": q, "exit": Vector2(far.x, far.z)}
+	return out
 
 
 ## The nearest member of `group` to `p` (as its ground position), if it is
@@ -486,6 +571,13 @@ func _near(p: Vector2, group: String) -> Variant:
 
 func _remove_path(p: Vector3) -> void:
 	var at := Vector2(p.x, p.z)
+	# (The path waiting at a bridge, too.)
+	for j in _pending.size() - 1:
+		if Geometry2D.get_closest_point_to_segment(at, _pending[j], _pending[j + 1]).distance_to(at) < 5.0:
+			_pending = PackedVector2Array()
+			_draw_paths()
+			hud.set_status("Unfinished gooblin path removed.")
+			return
 	for k in _paths.size():
 		var path := _paths[k]
 		for j in path.size() - 1:
@@ -506,26 +598,53 @@ func _valid_paths() -> Array[PackedVector2Array]:
 	return out
 
 
-## Draws every path as a ribbon on the ground, each in its own colour.
+## Draws every path as a ribbon on the ground, each in its own colour: the
+## one waiting at a bridge (0.82) in the colour it will have, and the stroke
+## being drawn in that colour too when it carries that one on (else white).
+## A ribbon is not drawn over a bridge: it stops at one end and goes on
+## from the other.
 func _draw_paths() -> void:
 	_path_mesh.clear_surfaces()
 	var all: Array[PackedVector2Array] = _paths.duplicate()
+	var colors: Array[Color] = []
+	for k in _paths.size():
+		colors.append(PATH_COLORS[k % PATH_COLORS.size()])
+	var next_color: Color = PATH_COLORS[_paths.size() % PATH_COLORS.size()]
+	if _pending.size() >= 2:
+		all.append(_pending)
+		colors.append(next_color)
 	if _stroke.size() >= 2:
 		all.append(_stroke)
+		colors.append(next_color if _continuing else Color(1, 1, 1))
 	for k in all.size():
-		var path := all[k]
-		var color: Color = PATH_COLORS[k % PATH_COLORS.size()] if k < _paths.size() else Color(1, 1, 1)
+		var color := colors[k]
 		color.a = 0.85
-		_path_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
-		for j in path.size():
-			var along := (path[mini(j + 1, path.size() - 1)] - path[maxi(j - 1, 0)]).normalized()
-			var side := Vector2(-along.y, along.x) * 0.9
-			for s: float in [-1.0, 1.0]:
-				var q := path[j] + side * s
-				_path_mesh.surface_set_color(color)
-				# (On the island on top there: a path may run up onto a higher one.)
-				_path_mesh.surface_add_vertex(Vector3(q.x, Game.top_ground_at(q.x, q.y, false).surface_height(q.x, q.y) + 0.5, q.y))
-		_path_mesh.surface_end()
+		for piece in _path_pieces(all[k]):
+			_path_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+			for j in piece.size():
+				var along := (piece[mini(j + 1, piece.size() - 1)] - piece[maxi(j - 1, 0)]).normalized()
+				var side := Vector2(-along.y, along.x) * 0.9
+				for s: float in [-1.0, 1.0]:
+					var q := piece[j] + side * s
+					_path_mesh.surface_set_color(color)
+					# (On the island on top there: a path may run up onto a higher one.)
+					_path_mesh.surface_add_vertex(Vector3(q.x, Game.top_ground_at(q.x, q.y, false).surface_height(q.x, q.y) + 0.5, q.y))
+			_path_mesh.surface_end()
+
+
+## `path` cut where it crosses a bridge (from one end straight to the other).
+func _path_pieces(path: PackedVector2Array) -> Array[PackedVector2Array]:
+	var out: Array[PackedVector2Array] = []
+	var piece := PackedVector2Array()
+	for j in path.size():
+		piece.append(path[j])
+		if j + 1 < path.size() and IslandBridge.joining(path[j], path[j + 1]) != null:
+			if piece.size() >= 2:
+				out.append(piece)
+			piece = PackedVector2Array()
+	if piece.size() >= 2:
+		out.append(piece)
+	return out
 
 
 # --- Islands and mini islands (0.78) ----------------------------------------------
@@ -710,12 +829,13 @@ func _place_bridge(a: Vector3, b: Variant) -> void:
 		return
 	var br := IslandBridge.make(a, b, bridge_width)
 	Game.world_root.add_child(br)
-	# Trees and rocks in its way (where the deck is near the ground) go.
+	# Trees and rocks in its way (where the deck is near the ground) go, and
+	# those round its ends (0.82).
 	for group in ["trees", "rocks"]:
 		for node in get_tree().get_nodes_in_group(group):
 			var n := node as Node3D
 			var p := n.global_position
-			if br.has_land(p.x, p.z) and absf(br.get_height(p.x, p.z) - p.y) < 6.0:
+			if (br.has_land(p.x, p.z) and absf(br.get_height(p.x, p.z) - p.y) < 6.0) or Game.near_bridge_end(p, IslandBridge.END_CLEAR + 1.0):
 				_remove(n)
 	_changed()
 	hud.set_status("Bridge put down: %d m long, %d m wide, rising %d degrees." % [roundi(br.length()), roundi(br.width),
@@ -980,6 +1100,7 @@ func undo() -> void:
 		hud.set_status("Nothing to undo.")
 		return
 	_pending_undo = {}
+	_pending = PackedVector2Array()
 	var data: Dictionary = _undo.pop_back()
 	_restoring = true
 	Game.terrain.restore_layers(data)

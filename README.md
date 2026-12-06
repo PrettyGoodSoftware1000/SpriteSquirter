@@ -618,7 +618,7 @@ In the game, press **Esc** and **Show controls** for this list.
 |---|---|
 | WASD / arrow keys | Pan camera (hold Shift for faster) |
 | Q / E | Rotate camera |
-| Mouse wheel | Zoom |
+| Mouse wheel | Zoom (the view stays at the height of the map's first island: looking at a higher or lower island, zoom in or out; 0.82) |
 | Middle mouse drag | Rotate and tilt camera |
 | Space | Jump the camera to the tortoise |
 | Click | Walk the creature to that spot (it still fights anything in reach) |
@@ -705,10 +705,10 @@ buildings: in the game, villagers build everything.
 | Rocks | Click or hold to place rocks |
 | Erase | Hold to remove trees, rocks, start locations and caves inside the brush |
 | Cut cliff | Click on low ground and drag into a hill: it is sliced down to that height, leaving a sheer cliff nobody can climb |
-| Gooblin path | Draw from a gooblin cave to a start location (or back): raiders from that cave loosely follow it. Several paths can join the same two; each has its own colour, shown only while this brush is picked. Right-click (or Shift+click) removes one |
+| Gooblin path | Draw from a gooblin cave to a start location (or back): raiders from that cave loosely follow it. Several paths can join the same two; each has its own colour, shown only while this brush is picked. To cross a bridge (0.82), draw to one end of it and let go: the path waits there in its colour; then press at the bridge's other end and draw on, in the same colour, to the start location (or the cave, or another bridge). The path is drawn beside the bridge, not over it, and the gooblins walk over the bridge. Right-click (or Shift+click) removes one; removing a bridge removes the paths over it |
 | Place island | Click to put down a floating island the size of the outline: **Diameter** typed or Ctrl + mouse wheel (at first a small island's, 174 m). **Generate hills** makes it hilly like a random island (off: a low, almost flat meadow); **Generate trees** and **Generate rocks** put woods and boulder fields on it. Land already there stays. The first island sits at the standard level; after it, **Height** (above or below the first, typed, or hold Shift, press the mouse and drag up or down: it is put down when you let go) puts an island higher or lower, even hanging over another. Its outline shows at that height, with a fainter one on the land under it; it turns red when the island would come within 8 m of the land above or below it there, and such an island is not put down. All the tools work on whichever island is under the pointer |
 | Place mini island | Click to put down a small floating island with a plain grass top, its ghost showing where: **Diameter** (6–80 m) typed or Ctrl + wheel, **Height** typed, or hold Shift, press the mouse and drag up or down (it is put down when you let go). Plant trees and rocks on it with those tools (Erase over it clears it); right-click one to remove it with all on it. The raven can fly up to one, land and walk about on it; its trees and rocks are only to look at |
-| Bridge | Press the mouse on land and drag to land on another island (or elsewhere on the same one): a wide plank bridge with rope rails is put down when you let go, and trees and rocks in its way go. **Width** (4–16 m, at first 8) typed or Ctrl + wheel. No steeper than 45 degrees: its outline turns red, and it is not put down, when it is steeper, too short, or an end is off the land or on a rock slope. Right-click a bridge to remove it. Bridges cost nothing and only the editor makes them (0.80) |
+| Bridge | Press the mouse on land and drag to land on another island (or elsewhere on the same one): a wide plank bridge with rope rails is put down when you let go, and trees and rocks in its way and round its ends go (the ground round its ends stays easy to walk, and nothing is built there). **Width** (4–16 m, at first 8) typed or Ctrl + wheel. No steeper than 45 degrees: its outline turns red, and it is not put down, when it is steeper, too short, or an end is off the land or on a rock slope. Right-click a bridge to remove it. Bridges cost nothing and only the editor makes them (0.80) |
 
 **Ctrl+Z** undoes the last change (each click or stroke is one change).
 Pick the map's **colour palette** in the editor panel: the map is played

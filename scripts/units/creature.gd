@@ -1171,6 +1171,10 @@ func _ground() -> Ground:
 ## The ground under `p`, a step or a foot away, at the height it walks at:
 ## at the end of a bridge (0.80), the bridge or the land.
 func _ground_near(p: Vector3) -> Ground:
+	# (On a bridge, its deck while it runs under `p`: 0.82.)
+	var here := _ground()
+	if here is IslandBridge and here.has_land(p.x, p.z):
+		return here
 	return Game.ground_at(Vector3(p.x, global_position.y + 1.0, p.z))
 
 
@@ -1589,8 +1593,8 @@ func _steep_towards(angle: float) -> bool:
 	if not t.is_steep(p.x, p.z):
 		return false
 	var rise := absf(t.get_height(p.x, p.z) - _ground().get_height(global_position.x, global_position.z)) / reach
-	if (t is IslandBridge or _ground() is IslandBridge) and t != _ground():
-		# Off the end of a bridge onto the land (0.80).
+	if ((t is IslandBridge or _ground() is IslandBridge) and t != _ground()) or Game.near_bridge_end(p):
+		# Onto or off the end of a bridge (0.80), or round its ends (0.82).
 		return rise > Balance.num("cliff_grade")
 	return not _ground().is_steep(global_position.x, global_position.z) or rise > Balance.num("cliff_grade")
 

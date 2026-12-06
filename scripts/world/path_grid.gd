@@ -31,6 +31,9 @@ var _swim := AStarGrid2D.new()
 var _w := 0
 var _dirty := Rect2i()
 var _has_dirty := false
+## Game.bridges_version when the squares were last worked out (0.82: the
+## ground round a bridge's ends is never a rock slope to the grid).
+var _bridges_version := -1
 ## Square -> how many buildings' walls stand on it (it is not walked);
 ## square -> the buildings whose walls come near it (for building_at());
 ## building -> {"solid": its walled squares, "near": the squares near it}.
@@ -86,6 +89,14 @@ func _refresh(r: Rect2i) -> void:
 	var water := terrain.water
 	var slow_from := Balance.num("slope_slow_from")
 	var cliff := Balance.num("cliff_grade")
+	# The ends of bridges on this ground: easy going round them.
+	var ends: Array[Vector3] = []
+	_bridges_version = Game.bridges_version
+	for br in Game.bridges:
+		if is_instance_valid(br):
+			for end: Vector3 in [br.a, br.b]:
+				if Game.terrain_at(end + Vector3.UP) == terrain:
+					ends.append(Vector3(end.x, br.width * 0.5 + IslandBridge.END_CLEAR, end.z))
 	for cj in range(maxi(r.position.y, 0), mini(r.end.y, _w)):
 		for ci in range(maxi(r.position.x, 0), mini(r.end.x, _w)):
 			var id := Vector2i(ci, cj)
@@ -106,6 +117,12 @@ func _refresh(r: Rect2i) -> void:
 			# A grey rock slope (as Terrain.is_steep() sees it) is not walked.
 			var across := Vector2(heights[k - 1] - heights[k + 1], heights[k - n] - heights[k + n]).length() * 0.5
 			var steep := across > cliff
+			if not ends.is_empty():
+				var c := _centre(id)
+				for e in ends:
+					if Vector2(c.x - e.x, c.z - e.z).length() < e.y:
+						steep = false
+						weight = 1.0
 			var wet := water[k] != Terrain.NO_WATER and water[k] - h > 0.15
 			var walled := _walled.has(id)
 			_land.set_point_solid(id, steep or wet or walled)
@@ -228,6 +245,11 @@ func building_at(p: Vector3) -> Destructible:
 
 
 func _flush() -> void:
+	if _bridges_version != Game.bridges_version and terrain != null:
+		# A bridge came or went: work the squares out again.
+		_has_dirty = false
+		_refresh(Rect2i(0, 0, _w, _w))
+		return
 	if _has_dirty:
 		_has_dirty = false
 		_refresh(_dirty)

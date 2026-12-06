@@ -2637,8 +2637,8 @@ func _march_target() -> Variant:
 	while _march_i < _march_route.size() and _flat_to(_march_route[_march_i]) < 3.0:
 		_march_i += 1
 	if _march_i < _march_route.size() - 1:
-		var p := _march_route[_march_i]
-		return Vector3(p.x, _ground().get_height(p.x, p.z), p.z)
+		# (The route has its heights, island by island: 0.82.)
+		return _march_route[_march_i]
 	var to_us := global_position - _march_cave.global_position
 	to_us.y = 0.0
 	return _march_cave.global_position + (to_us.normalized() if to_us.length_squared() > 0.01 else Vector3.FORWARD) * CAVE_REACH
@@ -3234,9 +3234,9 @@ func _is_cliff(dir: Vector3) -> bool:
 	if not ahead.is_steep(p.x, p.z):
 		return false
 	var here := _ground()
-	if (here is IslandBridge or ahead is IslandBridge) and ahead != here:
-		# Off the end of a bridge onto the land (0.80): only a real step up
-		# or down stops it.
+	if ((here is IslandBridge or ahead is IslandBridge) and ahead != here) or Game.near_bridge_end(p):
+		# Onto or off the end of a bridge (0.80), or on the ground round its
+		# ends (0.82): only a real step up or down stops it.
 		return absf(_grade(dir)) > Balance.num("cliff_grade")
 	return not here.is_steep(global_position.x, global_position.z) or absf(_grade(dir)) > Balance.num("cliff_grade")
 
@@ -3567,6 +3567,12 @@ func _ground() -> Ground:
 ## The ground it would stand on at `p` (a step away): at the end of a
 ## bridge, the bridge or the land.
 func _ground_at(p: Vector3) -> Ground:
+	# On a bridge, the deck ahead is the ground while it runs under the step
+	# (0.82: an island's rim a little above the deck must not look like the
+	# ground there).
+	var here := _ground()
+	if here is IslandBridge and here.has_land(p.x, p.z):
+		return here
 	return Game.ground_at(Vector3(p.x, global_position.y + 0.5, p.z), false)
 
 

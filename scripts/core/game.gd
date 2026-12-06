@@ -231,6 +231,18 @@ func bridges_changed() -> void:
 	bridges_version += 1
 
 
+## True if `p` is near either end of a bridge (within its half width and
+## `margin`, and about its height): ground kept easy to walk on and off it.
+func near_bridge_end(p: Vector3, margin := IslandBridge.END_CLEAR) -> bool:
+	for br in bridges:
+		if not is_instance_valid(br):
+			continue
+		for end: Vector3 in [br.a, br.b]:
+			if Vector2(p.x - end.x, p.z - end.z).length() < br.width * 0.5 + margin and absf(p.y - end.y) < 8.0:
+				return true
+	return false
+
+
 ## Puts a point onto the ground under it.
 func on_ground(p: Vector3) -> Vector3:
 	return Vector3(p.x, height_at(p), p.z)

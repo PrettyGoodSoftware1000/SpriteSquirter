@@ -2928,6 +2928,44 @@ func _run() -> void:
 			editor.undo()
 			await get_tree().process_frame
 			_check(get_tree().get_nodes_in_group("caves").size() == caves_before and game.bridges.size() == 1, "undo takes the cave away and keeps the bridge")
+			# A gooblin path over the bridge (0.82): drawn from a cave to one end,
+			# it waits there; drawn on from the other end, in the same colour, to
+			# a start location up on the high island. It is not drawn over the
+			# deck, and a raid along it has each point's height on its island.
+			var br_now: IslandBridge = game.bridges[0] if game.bridges.size() == 1 else null
+			var a_cave := get_tree().get_nodes_in_group("caves")[0] as Node3D if caves_before > 0 else null
+			if br_now != null and a_cave != null:
+				var low := br_now.a if br_now.a.y < br_now.b.y else br_now.b
+				var top := br_now.other_end(Vector2(low.x, low.z))
+				var inward := Vector2(top.x - low.x, top.z - low.z).normalized()
+				var up_spot := Vector2(top.x, top.z) + inward * 14.0
+				editor._set_tool(EditorMode.Tool.START)
+				editor._ground = high_up
+				editor._begin_undo()
+				editor._place_start(Vector3(up_spot.x, high_up.get_height(up_spot.x, up_spot.y), up_spot.y))
+				var paths_before := editor._paths.size()
+				editor._set_tool(EditorMode.Tool.PATH)
+				var c2 := Vector2(a_cave.global_position.x, a_cave.global_position.z)
+				var l2 := Vector2(low.x, low.z) - inward * 2.0
+				editor._stroke = PackedVector2Array([c2, c2.lerp(l2, 0.5), l2])
+				editor._finish_path()
+				var waiting := editor._pending.size() >= 2 and editor._paths.size() == paths_before
+				editor._stroke = PackedVector2Array([Vector2(top.x, top.z), Vector2(top.x, top.z) + inward * 7.0, up_spot])
+				editor._continuing = true
+				editor._finish_path()
+				var made: PackedVector2Array = editor._paths[editor._paths.size() - 1] if editor._paths.size() > paths_before else PackedVector2Array()
+				var lifted := GoblinRaids.lift_path(made, game.terrain) if not made.is_empty() else PackedVector3Array()
+				var top_k := -1
+				for k in lifted.size():
+					if Vector2(lifted[k].x - top.x, lifted[k].z - top.z).length() < 0.5:
+						top_k = k
+				_check(waiting and not made.is_empty() and editor._pending.is_empty() and editor._path_pieces(made).size() == 2
+					and top_k > 0 and top_k < lifted.size() - 1 and lifted[top_k + 1].y > 40.0 and lifted[0].y < 30.0
+					and (editor.map_data().paths as Array).size() == paths_before + 1,
+					"a gooblin path is drawn to a bridge, then on from its other end in the same colour, up to a start on the high island (%d points)" % made.size())
+				editor.undo()
+				await get_tree().process_frame
+				_check(editor._paths.size() == paths_before and game.bridges.size() == 1, "undo takes that path and start away")
 		editor._map_name = TEST_MAP
 		path = editor._save()
 		_check(path != "" and FileAccess.file_exists(path), "map saved (%s)" % path)
@@ -2956,6 +2994,7 @@ func _run() -> void:
 		# The island up in the air (0.79): its own ground, trees on it, and
 		# someone put there walks about on it and stays up there.
 		var high: Terrain = game.grounds[1] if game.grounds.size() == 2 else null
+		var climber_kept: Node = null
 		var high_trees := 0
 		for node in get_tree().get_nodes_in_group("trees"):
 			if (node as Node3D).global_position.y > 45.0:
@@ -2993,6 +3032,7 @@ func _run() -> void:
 		_check(get_tree().get_nodes_in_group("start_markers").is_empty(), "banners removed after choosing")
 		if high != null:
 			var climber := WorldPopulator.spawn_villager(game.world_root, high, Vector3(-50, 50, 50), 10.0, false, false)
+			climber_kept = climber
 			var start_at := climber.global_position
 			var grid_up := game.path_grid(high)
 			await _wait(8.0)
@@ -3005,6 +3045,18 @@ func _run() -> void:
 		# bridge, and someone below walks over it, up onto the island.
 		var bridge: IslandBridge = game.bridges[0] if game.bridges.size() == 1 else null
 		_check(bridge != null, "the map's bridge is there")
+		# The view stays at the first island's height (0.82), even looking at
+		# the island 45 m up; the player zooms.
+		var rig := game.camera_rig
+		var first_h := RtsCamera.first_island_height(game.terrain)
+		rig.focus_on(Vector3(-50, 50, 50), true)
+		await get_tree().process_frame
+		_check(is_equal_approx(rig.height, first_h) and is_equal_approx(rig.focus.y, first_h) and first_h < 30.0,
+			"the camera stays at the first island's height (%.1f m), even over the high island" % first_h)
+		if bridge != null:
+			var low_tip := bridge.a if bridge.a.y < bridge.b.y else bridge.b
+			_check(game.near_bridge_end(low_tip) and play._placement_problem(low_tip, 3.0) != "",
+				"nothing is built at the end of a bridge")
 		if bridge != null and high != null:
 			var low_end := bridge.a if bridge.a.y < bridge.b.y else bridge.b
 			var high_end := bridge.b if bridge.a.y < bridge.b.y else bridge.a
@@ -3044,12 +3096,20 @@ func _run() -> void:
 			# (0.81), even to a painted path's point, which has no height.
 			var flat_way: PackedVector3Array = game.find_path(goal, Vector3(foot.x, 0.0, foot.z), true)
 			_check(crosses.call(flat_way), "a gooblin path's point on the island below is reached over the bridge (%d points)" % flat_way.size())
+			# (Those put up there by these checks are taken away first, so the
+			# gooblin does not stop to fight them.)
+			for someone: Variant in [walker, climber_kept]:
+				if is_instance_valid(someone):
+					(someone as Node).queue_free()
+			await get_tree().process_frame
 			var raider_up := WorldPopulator.spawn_villager(game.world_root, high, goal, 0.5, true, false)
 			raider_up.global_position = goal
 			# (Tough enough to get down past the village's fighters.)
 			raider_up.max_hp = 100000.0
 			raider_up.hp = raider_up.max_hp
-			raider_up.start_raid(foot)
+			# (Walking down, not raiding: a raid stops to fight whatever it meets.)
+			raider_up.set("_target", foot)
+			raider_up.state = Villager.State.WALK
 			# (Down past the middle of the bridge, or all the way: at the bottom
 			# the village's fighters may stop it.)
 			var mid_y := bridge.point_at(0.5).y
@@ -3060,11 +3120,15 @@ func _run() -> void:
 					break
 				if game.ground_at(raider_up.global_position, false) == bridge:
 					lowest = minf(lowest, raider_up.global_position.y)
+				if raider_up.state != Villager.State.WALK:
+					# (This is about the way down, not a fight on it: on it goes.)
+					raider_up.set("_target", foot)
+					raider_up.state = Villager.State.WALK
 				if game.ground_at(raider_up.global_position, false) == game.terrain or lowest < mid_y - 3.0:
 					break
 			var raided_to := raider_up.global_position if is_instance_valid(raider_up) else Vector3.ZERO
-			_check(lowest < mid_y - 3.0 or (lowest < INF and game.ground_at(raided_to, false) == game.terrain),
-				"a gooblin raiding from the high island comes down over the bridge (down to %.1f m on it, its middle at %.1f m)" % [lowest, mid_y])
+			_check(lowest < mid_y - 3.0,
+				"a gooblin from the high island walks down over the bridge (down to %.1f m on it, its middle at %.1f m)" % [lowest, mid_y])
 
 	if _runs("5"):
 		_section("5")

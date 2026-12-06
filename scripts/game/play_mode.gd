@@ -1682,6 +1682,8 @@ func _placement_problem(p: Vector3, footprint: float) -> String:
 	var terrain := Game.terrain_at(p + Vector3.UP)
 	if not terrain.is_dry(p.x, p.z) or Game.ground_at(p + Vector3.UP, false) is IslandBridge:
 		return "Buildings need dry land."
+	if Game.near_bridge_end(p, IslandBridge.END_CLEAR + footprint):
+		return "Too close to the end of a bridge."
 	if not village.in_territory(p):
 		return "Outside your village's influence (the wall of light)."
 	for group in ["buildings", "construction_sites", "goblin_sites"]:

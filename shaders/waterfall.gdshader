@@ -22,4 +22,7 @@ void fragment() {
 	NORMAL = normalize(mix(NORMAL, (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz, 0.6));
 }
 
+// (A shadow falling across it, from an island above, would leave only the
+// sky's light on the water and make it look almost see-through: 0.82.)
+#define TOON_NO_SHADOW
 #include "res://shaders/toon.gdshaderinc"

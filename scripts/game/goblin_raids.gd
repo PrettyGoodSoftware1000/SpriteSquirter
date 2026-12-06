@@ -529,6 +529,9 @@ func _site_ok(p: Vector3, footprint: float) -> bool:
 	var terrain := Game.terrain_at(p + Vector3.UP)
 	if not terrain.is_inside(p.x, p.z) or not terrain.is_dry(p.x, p.z) or terrain.get_normal(p.x, p.z).y < 0.9:
 		return false
+	# (The ends of bridges are kept clear: 0.82.)
+	if Game.near_bridge_end(p, IslandBridge.END_CLEAR + footprint):
+		return false
 	# Well clear of the player's village (and of the creature that guards it),
 	# and of the neutral villages.
 	var village := Game.village
@@ -851,9 +854,29 @@ func _route_for(from: Vector3) -> PackedVector3Array:
 	var path := fits[randi() % fits.size()]
 	var a := randf() * TAU
 	var aside := Vector2(cos(a), sin(a)) * randf_range(0.0, 4.0)
-	for k in range(1, path.size()):
+	return lift_path(path, Game.terrain_at(from + Vector3.UP), aside).slice(1)
+
+
+## A painted path (cave end first, flat) as points on the ground: each on
+## the island it is on, starting on `ground` and going onto another island
+## where the path crosses a bridge (0.82: it keeps the bridge's two ends).
+## Shifted `aside`, but never a bridge's ends (they stay on the deck).
+static func lift_path(path: PackedVector2Array, ground: Ground, aside := Vector2.ZERO) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	var g := ground
+	var k := 0
+	while k < path.size():
+		var br := IslandBridge.joining(path[k], path[k + 1]) if k + 1 < path.size() else null
+		if br != null:
+			var far := br.other_end(path[k])
+			out.append(br.end_at(path[k]))
+			out.append(far)
+			g = Game.terrain_at(far + Vector3.UP)
+			k += 2
+			continue
 		var p := path[k] + aside
-		out.append(Vector3(p.x, 0.0, p.y))
+		out.append(Vector3(p.x, g.get_height(p.x, p.y), p.y))
+		k += 1
 	return out
 
 
@@ -893,9 +916,11 @@ func march_route(from: Vector3) -> Dictionary:
 				join = k
 		if join_d < best_d:
 			best_d = join_d
+			# (With heights, over bridges too: 0.82.)
+			var lifted := lift_path(path, Game.terrain_at(cave.global_position + Vector3.UP))
 			var route := PackedVector3Array()
 			for k in range(join, -1, -1):
-				route.append(Vector3(path[k].x, 0.0, path[k].y))
+				route.append(lifted[k])
 			best = {"cave": cave, "route": route}
 	return best
 

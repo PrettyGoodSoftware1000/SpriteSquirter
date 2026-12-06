@@ -152,6 +152,26 @@ island to island without one**.
   flat (no heights), so `Routes` takes each of its points to be on the
   walker's own island if that has land there, else on the highest island
   that has; the editor draws paths on the island on top.
+- **Gooblin paths over bridges** (0.82, the owner's design). A path drawn
+  to a bridge's end waits there in its colour (`EditorMode._pending`); a
+  stroke begun at the bridge's other end carries it on in that colour, to a
+  start location, a cave or another bridge. The path keeps both bridge ends
+  (`IslandBridge.joining()`), is drawn beside the bridge, not over it, and
+  `GoblinRaids.lift_path()` gives each point its island's height. Removing a
+  bridge removes the paths over it.
+- **Bridge ends are forgiving** (0.82): within half the bridge's width plus
+  `IslandBridge.END_CLEAR` (3 m) of an end, the PathGrid counts no rock
+  slope, walkers (villagers, gooblins, creatures) step over slopes unless the
+  step itself is too steep, the editor clears trees and rocks, and nothing is
+  built (`Game.near_bridge_end()`). A walker already on a bridge takes its
+  deck as the ground a step ahead while the deck runs under the step (an
+  island's rim a little above the deck near its top end had looked like a
+  cliff there and stopped some walkers going down).
+- **Camera** (0.82): the view stays at the height of the map's first island
+  (`RtsCamera.height`, the middle of its land heights); other islands no
+  longer move it up or down; the player zooms.
+- **Waterfalls** ignore shadows cast on them (0.82): an island's shadow
+  across one made it look almost see-through.
 
 ## Open questions for the owner (to ask as they come up)
 

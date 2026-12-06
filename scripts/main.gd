@@ -93,6 +93,8 @@ func _ready() -> void:
 	camera_rig.zoom_max = 230.0 * maxf(Terrain.SCALE, 1.0)
 	add_child(camera_rig)
 	Game.camera_rig = camera_rig
+	# The view's height: the first island's, and it stays there (0.82).
+	camera_rig.height = RtsCamera.first_island_height(terrain)
 	camera_rig.focus_on(Vector3.ZERO, true)
 	terrain.changed.connect(_on_terrain_changed.bind(terrain))
 

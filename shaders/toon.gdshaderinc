@@ -7,11 +7,17 @@
 // A shader that defines TOON_TWEAK before including this has two more
 // uniforms (Tweak Models, 0.77): `halftone` (1 all dots, 0 a plain band of
 // light and shade) and `cel` (1 flat cel bands, 0 ordinary smooth light).
+// One that defines TOON_NO_SHADOW is not darkened by shadows cast on it
+// (0.82: waterfalls, which a shadow made look almost see-through).
 
 void light() {
 	float ndl = dot(NORMAL, LIGHT);
 	if (LIGHT_IS_DIRECTIONAL) {
+#ifdef TOON_NO_SHADOW
+		float shade = 1.0;
+#else
 		float shade = smoothstep(0.3, 0.6, ATTENUATION);
+#endif
 		float tone = min(smoothstep(-0.04, 0.2, ndl), shade);
 		// Dots on a grid turned 45 degrees, 6 pixels apart. They grow with
 		// `tone` until they merge into full light.

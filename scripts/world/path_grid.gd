@@ -56,7 +56,8 @@ func setup(t: Terrain) -> void:
 	var tree := Engine.get_main_loop() as SceneTree
 	if tree != null:
 		for node in tree.get_nodes_in_group("buildings"):
-			if node is Destructible and node.is_inside_tree():
+			# (Only those standing on this grid's ground.)
+			if node is Destructible and node.is_inside_tree() 					and Game.terrain_at(node.global_position + Vector3.UP) == t:
 				add_building(node)
 
 
@@ -235,6 +236,8 @@ func _flush() -> void:
 ## True if the straight line from `from` to `to` is easy going all the
 ## way: no cliff, no water (unless `swim`) and no steep ground.
 func clear_line(from: Vector3, to: Vector3, swim := false) -> bool:
+	if terrain == null:
+		return true
 	_flush()
 	var grid := _swim if swim else _land
 	var steps := maxi(1, ceili(Vector2(to.x - from.x, to.z - from.z).length() / (CELL * 0.7)))
@@ -248,6 +251,8 @@ func clear_line(from: Vector3, to: Vector3, swim := false) -> bool:
 ## The way from `from` to `to` as a list of points to walk through, ending
 ## at `to` (or as near as can be reached). Empty if there is no way at all.
 func find(from: Vector3, to: Vector3, swim := false) -> PackedVector3Array:
+	if terrain == null:
+		return PackedVector3Array()
 	_flush()
 	var grid := _swim if swim else _land
 	var a := _open_near(grid, _cell(from))
@@ -262,6 +267,14 @@ func find(from: Vector3, to: Vector3, swim := false) -> PackedVector3Array:
 			out.append(_centre(ids[k]))
 	out.append(Vector3(to.x, 0.0, to.z) if ids[ids.size() - 1] == b else _centre(ids[ids.size() - 1]))
 	return out
+
+
+## True if the square at `p` can be walked (swum, with `swim`).
+func is_open(p: Vector3, swim := false) -> bool:
+	if terrain == null:
+		return false
+	_flush()
+	return not (_swim if swim else _land).is_point_solid(_cell(p))
 
 
 ## `c`, or the nearest square to it that can be walked.

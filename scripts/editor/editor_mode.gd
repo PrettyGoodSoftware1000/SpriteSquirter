@@ -9,18 +9,19 @@ extends Node3D
 ## random island of the chosen size without villages): put islands down
 ## with Place island (hills, trees and rocks as you choose, any diameter)
 ## and mini islands with Place mini island (any size, at any height, a
-## plain grass top to plant trees and rocks on). A saved map is loaded as
+## plain grass top to plant trees and rocks on), and join islands with
+## Bridge (0.80: drag from land to land; everyone walks them). A saved map is loaded as
 ## it was left. The map also keeps the nature palette chosen here, and is
 ## played in it.
 ##
 ## Ctrl + mouse wheel changes the brush size, and Ctrl+Z undoes the last
 ## change (each click or stroke is one change; see _begin_undo()).
 
-enum Tool { RAISE, LOWER, FLATTEN, SMOOTH, LAND, SAND, GRASS, WATER, START, CAVE, TREES, ROCKS, ERASE, CUT, PATH, ISLAND, MINI }
+enum Tool { RAISE, LOWER, FLATTEN, SMOOTH, LAND, SAND, GRASS, WATER, START, CAVE, TREES, ROCKS, ERASE, CUT, PATH, ISLAND, MINI, BRIDGE }
 
 ## Keys 1-9 and 0 pick the first ten tools.
 const TOOL_NAMES := ["Raise", "Lower", "Flatten", "Smooth", "Expand island", "Sand", "Grass", "Water",
-	"Start location", "Gooblin cave", "Trees", "Rocks", "Erase", "Cut cliff", "Gooblin path", "Place island", "Place mini island"]
+	"Start location", "Gooblin cave", "Trees", "Rocks", "Erase", "Cut cliff", "Gooblin path", "Place island", "Place mini island", "Bridge"]
 const TOOL_HINTS := [
 	"Hold left mouse to raise the ground.",
 	"Hold left mouse to dig the ground down. Water next to it flows in.",
@@ -39,6 +40,7 @@ const TOOL_HINTS := [
 	"Draw the way the gooblins take: hold left mouse from a gooblin cave and drag to a start location (or the other way). A cave and a start can have several paths. Right-click (or Shift+click) a path to remove it.",
 	"Click to put down a floating island, the size of the outline (Ctrl + wheel or type the diameter). Generate hills, trees and rocks as you like. Land already there stays. After the first, choose each island's height: type it, or hold Shift, press the mouse and drag up or down (it is put down when you let go). A higher or lower island may hang over another, at least 8 m clear of it (the outline turns red when it is too close).",
 	"Click to put down a mini island, its top at the height shown: type it, or hold Shift, press the mouse and drag up or down (it is put down when you let go). Ctrl + wheel or type its diameter. Plant trees and rocks on it with those tools. Right-click one to remove it.",
+	"Press the mouse on land and drag to land on another island (or elsewhere on this one): a wide plank bridge is put down when you let go. Villagers, gooblins and walking creatures cross bridges; without one they cannot get from island to island. No steeper than 45 degrees (the outline turns red). Ctrl + wheel or type the width. Right-click a bridge to remove it.",
 ]
 ## The Place island tool's diameter: at first a small island's (Terrain
 ## ISLAND_RADIUS on a small map), and as small as it can be.
@@ -118,6 +120,14 @@ var _mini_ghost: SkyIsland
 var _height_drag: Variant = null
 ## The mini island under the mouse (planting trees and rocks on it), or null.
 var _sky_hit: SkyIsland
+## The Bridge tool (0.80): the next bridge's width, where the drag began
+## (on land) or null, the outline drawn while dragging, and a bridge (not
+## in the world) to work its deck out with.
+var bridge_width := IslandBridge.DEFAULT_WIDTH
+var _bridge_from: Variant = null
+var _bridge_mesh := ImmediateMesh.new()
+var _bridge_view: MeshInstance3D
+var _bridge_plan := IslandBridge.new()
 
 
 func setup(info: Dictionary) -> void:
@@ -150,6 +160,11 @@ func _ready() -> void:
 	_path_view.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_path_view.visible = false
 	add_child(_path_view)
+	_bridge_view = MeshInstance3D.new()
+	_bridge_view.mesh = _bridge_mesh
+	_bridge_view.material_override = path_material
+	_bridge_view.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_bridge_view)
 	_ghost_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_ghost_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_ghost_material.albedo_color = Color(0.4, 1.0, 0.5, 0.4)
@@ -211,6 +226,11 @@ func _process(delta: float) -> void:
 		_cursor_hit = _mini_spot(mouse)
 	elif tool in [Tool.TREES, Tool.ROCKS, Tool.ERASE]:
 		_pick_sky_island(mouse)
+	elif tool == Tool.BRIDGE and _bridge_from != null and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		# Let go: the bridge is put down (if it can be).
+		var from: Vector3 = _bridge_from
+		_bridge_from = null
+		_place_bridge(from, _cursor_hit)
 	_painting = _painting and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 	if _drawing and not _painting:
 		_finish_path()
@@ -245,12 +265,13 @@ func _unhandled_input(event: InputEvent) -> void:
 					undo()
 		return
 	var button := event as InputEventMouseButton
-	if button and button.pressed and button.ctrl_pressed and tool in [Tool.ISLAND, Tool.MINI] \
+	if button and button.pressed and button.ctrl_pressed and tool in [Tool.ISLAND, Tool.MINI, Tool.BRIDGE] \
 			and (button.button_index == MOUSE_BUTTON_WHEEL_UP or button.button_index == MOUSE_BUTTON_WHEEL_DOWN):
-		# Ctrl + wheel: the island's diameter.
+		# Ctrl + wheel: the island's diameter, or the bridge's width.
 		var up := button.button_index == MOUSE_BUTTON_WHEEL_UP
-		var step := 8.0 if tool == Tool.ISLAND else 2.0
-		_set_island_size((island_diameter if tool == Tool.ISLAND else mini_diameter) + (step if up else -step))
+		var step := 8.0 if tool == Tool.ISLAND else (1.0 if tool == Tool.BRIDGE else 2.0)
+		var now := island_diameter if tool == Tool.ISLAND else (bridge_width if tool == Tool.BRIDGE else mini_diameter)
+		_set_island_size(now + (step if up else -step))
 		get_viewport().set_input_as_handled()
 		return
 	if button and button.pressed and button.ctrl_pressed \
@@ -276,6 +297,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		if _sky_hit != null:
 			_begin_undo()
 			_remove_mini(_sky_hit)
+	elif button and button.pressed and button.button_index == MOUSE_BUTTON_RIGHT and tool == Tool.BRIDGE:
+		# Right-click a bridge to remove it.
+		Game.pick_ground(get_viewport().get_mouse_position(), false, true)
+		if Game.picked_ground is IslandBridge:
+			_begin_undo()
+			_remove(Game.picked_ground)
+			_changed()
+			hud.set_status("Bridge removed.")
 
 
 func _set_tool(t: Tool) -> void:
@@ -311,12 +340,16 @@ func _set_tool(t: Tool) -> void:
 		_mini_ghost.queue_free()
 		_mini_ghost = null
 	_height_drag = null
+	_bridge_from = null
+	_bridge_mesh.clear_surfaces()
 	match t:
 		Tool.ISLAND:
 			# (The first island goes at the standard level: no height to choose.)
 			hud.show_island_options("island", island_diameter, ISLAND_MIN, _island_max(), island_height, _any_land())
 		Tool.MINI:
 			hud.show_island_options("mini", mini_diameter, SkyIsland.MIN_DIAMETER, SkyIsland.MAX_DIAMETER, mini_height)
+		Tool.BRIDGE:
+			hud.show_island_options("bridge", bridge_width, IslandBridge.MIN_WIDTH, IslandBridge.MAX_WIDTH, 0.0)
 		_:
 			hud.show_island_options("", 0.0, 0.0, 1.0, 0.0)
 
@@ -340,6 +373,11 @@ func _on_click(p: Vector3) -> void:
 				_height_drag = [get_viewport().get_mouse_position().y, mini_height, p]
 			else:
 				_place_mini(p)
+		Tool.BRIDGE:
+			if Game.terrain_at(p + Vector3.UP).is_inside(p.x, p.z):
+				_bridge_from = p
+			else:
+				hud.set_status("Start a bridge on land.")
 		_:
 			_painting = true
 			_flatten_height = p.y
@@ -501,6 +539,9 @@ func _set_island_size(v: float) -> void:
 	if tool == Tool.ISLAND:
 		island_diameter = clampf(roundf(v), ISLAND_MIN, _island_max())
 		hud.set_island_diameter(island_diameter)
+	elif tool == Tool.BRIDGE:
+		bridge_width = clampf(roundf(v), IslandBridge.MIN_WIDTH, IslandBridge.MAX_WIDTH)
+		hud.set_island_diameter(bridge_width)
 	elif tool == Tool.MINI:
 		mini_diameter = clampf(roundf(v), SkyIsland.MIN_DIAMETER, SkyIsland.MAX_DIAMETER)
 		hud.set_island_diameter(mini_diameter)
@@ -636,6 +677,73 @@ func _place_mini(p: Vector3) -> void:
 	Game.world_root.add_child(mini)
 	_changed()
 	hud.set_status("Mini island put down (%d m across, its top at %s m)." % [roundi(mini_diameter), str(snappedf(p.y, 0.5))])
+
+
+# --- Bridges (0.80) ----------------------------------------------------------------
+
+## Why a bridge from `a` to `b` cannot be put down, or "".
+func bridge_problem(a: Variant, b: Variant) -> String:
+	if a == null or b == null:
+		return "Both ends of a bridge must be on land."
+	var pa: Vector3 = a
+	var pb: Vector3 = b
+	for p: Vector3 in [pa, pb]:
+		var g := Game.terrain_at(p + Vector3.UP)
+		if not g.is_inside(p.x, p.z):
+			return "Both ends of a bridge must be on land."
+		if g.is_steep(p.x, p.z):
+			return "The ends of a bridge must be on ground you can walk, not a rock slope."
+	if _flat(pa, pb) < IslandBridge.MIN_LENGTH:
+		return "That bridge is too short."
+	var grade := IslandBridge.grade_of(pa, pb)
+	if grade > IslandBridge.MAX_GRADE:
+		return "Too steep: %d degrees (a bridge may be 45 at most)." % roundi(rad_to_deg(atan(grade)))
+	return ""
+
+
+## Puts down a bridge from `a` to `b` (both on land), if it can be.
+func _place_bridge(a: Vector3, b: Variant) -> void:
+	_bridge_mesh.clear_surfaces()
+	var problem := bridge_problem(a, b)
+	if problem != "":
+		hud.set_status(problem)
+		return
+	var br := IslandBridge.make(a, b, bridge_width)
+	Game.world_root.add_child(br)
+	# Trees and rocks in its way (where the deck is near the ground) go.
+	for group in ["trees", "rocks"]:
+		for node in get_tree().get_nodes_in_group(group):
+			var n := node as Node3D
+			var p := n.global_position
+			if br.has_land(p.x, p.z) and absf(br.get_height(p.x, p.z) - p.y) < 6.0:
+				_remove(n)
+	_changed()
+	hud.set_status("Bridge put down: %d m long, %d m wide, rising %d degrees." % [roundi(br.length()), roundi(br.width),
+		roundi(rad_to_deg(atan(IslandBridge.grade_of(a, b))))])
+
+
+## The outline of the bridge being dragged out: green, or red if it cannot
+## be put down.
+func _draw_bridge_plan() -> void:
+	_bridge_mesh.clear_surfaces()
+	if _bridge_from == null or _cursor_hit == null:
+		return
+	var a: Vector3 = _bridge_from
+	var b: Vector3 = _cursor_hit
+	if _flat(a, b) < 0.5:
+		return
+	var ok := bridge_problem(a, b) == ""
+	var colour := Color(0.6, 1.0, 0.5, 0.55) if ok else Color(1.0, 0.4, 0.3, 0.55)
+	_bridge_plan.setup(a, b, bridge_width)
+	var side := Vector3(-(b.z - a.z), 0.0, b.x - a.x).normalized() * _bridge_plan.width * 0.5
+	var steps := maxi(2, ceili(_bridge_plan.length() / 3.0))
+	_bridge_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+	for k in steps + 1:
+		var p := _bridge_plan.point_at(k / float(steps)) + Vector3.UP * 0.3
+		for s: float in [-1.0, 1.0]:
+			_bridge_mesh.surface_set_color(colour)
+			_bridge_mesh.surface_add_vertex(p + side * s)
+	_bridge_mesh.surface_end()
 
 
 ## Removes mini island `mini` and the trees and rocks on it.
@@ -813,7 +921,15 @@ func _clear_flora(p: Vector3, radius: float) -> void:
 func _remove(n: Node) -> void:
 	for group in n.get_groups():
 		n.remove_from_group(group)
+	if n is IslandBridge:
+		Game.bridges.erase(n)
+		Game.bridges_changed()
 	n.queue_free()
+
+
+func _exit_tree() -> void:
+	if is_instance_valid(_bridge_plan):
+		_bridge_plan.free()
 
 
 func _renumber_starts() -> void:
@@ -868,10 +984,12 @@ func undo() -> void:
 	_restoring = true
 	Game.terrain.restore_layers(data)
 	_restore_grounds(data.get("grounds", []))
-	for group in ["trees", "rocks", "start_markers", "caves", "sky_islands", "sky_trees", "sky_rocks"]:
+	for group in ["trees", "rocks", "start_markers", "caves", "sky_islands", "sky_trees", "sky_rocks", "island_bridges"]:
 		for node in get_tree().get_nodes_in_group(group):
 			_remove(node)
 	var root := Game.world_root
+	for d: Dictionary in data.get("bridges", []):
+		root.add_child(IslandBridge.from_data(d))
 	for d: Dictionary in data.get("sky_islands", []):
 		root.add_child(SkyIsland.create(d))
 	for t: Array in data.get("sky_trees", []):
@@ -947,6 +1065,8 @@ func _update_preview() -> void:
 		if _cursor_hit != null:
 			_mini_ghost.global_position = _cursor_hit
 	_shadow_ring.clear()
+	if tool == Tool.BRIDGE:
+		_draw_bridge_plan()
 	if _cursor_hit == null:
 		_ring.clear()
 		return
@@ -971,6 +1091,9 @@ func _update_preview() -> void:
 				_ring.draw(Vector3(c.x, under.get_height(c.x, c.z), c.z), [mini_diameter * 0.5], Color(0.6, 1.0, 0.5, 0.6))
 			else:
 				_ring.clear()
+		Tool.BRIDGE:
+			var on_land := Game.terrain_at(c + Vector3.UP).is_inside(c.x, c.z)
+			_ring.draw(c, [bridge_width * 0.5], Color(0.6, 1.0, 0.5) if on_land else Color(1.0, 0.45, 0.35))
 		Tool.START:
 			_ring.draw(c, [3.0, WorldPopulator.START_CLEARING], Color(1.0, 0.85, 0.3))
 		Tool.CAVE:
@@ -1047,6 +1170,12 @@ func map_data() -> Dictionary:
 		var n := node as Node3D
 		sky_rocks.append([n.global_position.x, n.global_position.y, n.global_position.z, int(n.get_meta("seed", 0)), n.scale.x])
 	data["sky_rocks"] = sky_rocks
+	# Bridges between islands (0.80).
+	var bridges: Array = []
+	for node in get_tree().get_nodes_in_group("island_bridges"):
+		if not (node as Node).is_queued_for_deletion():
+			bridges.append((node as IslandBridge).to_data())
+	data["bridges"] = bridges
 	return data
 
 

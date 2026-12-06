@@ -15,7 +15,7 @@ signal name_changed(text: String)
 signal expand_requested
 signal palette_selected(index: int)
 
-const HELP := "WASD pan   Q/E rotate   Wheel zoom   Middle-drag tilt   1-9, 0 tools   Ctrl+wheel brush or island size   Shift+drag island height   R turn cave   Ctrl+S save"
+const HELP := "WASD pan   Q/E rotate   Wheel zoom   Middle-drag tilt   1-9, 0 tools   Ctrl+wheel brush, island size or bridge width   Shift+drag island height   R turn cave   Ctrl+S save"
 
 var _name_edit: LineEdit
 var _size_label: Label
@@ -34,6 +34,8 @@ var island_hills: CheckBox
 var island_trees: CheckBox
 var island_rocks: CheckBox
 var _island_checks: HBoxContainer
+## "Diameter (m)", or for the Bridge tool (0.80) "Width (m)".
+var _diameter_label: Label
 var _diameter: SpinBox
 var _height_row: HBoxContainer
 var _height: SpinBox
@@ -201,10 +203,10 @@ func _build_island_options(box: VBoxContainer) -> void:
 		_island_checks.add_child(c)
 	var size_row := HBoxContainer.new()
 	_island_box.add_child(size_row)
-	var size_label := Label.new()
-	size_label.text = "Diameter (m)"
-	size_label.custom_minimum_size.x = 110
-	size_row.add_child(size_label)
+	_diameter_label = Label.new()
+	_diameter_label.text = "Diameter (m)"
+	_diameter_label.custom_minimum_size.x = 110
+	size_row.add_child(_diameter_label)
 	_diameter = SpinBox.new()
 	_diameter.step = 1.0
 	_diameter.custom_minimum_size.x = 110
@@ -244,8 +246,8 @@ func _check(text: String, tip: String) -> CheckBox:
 	return c
 
 
-## Shows the island options for `tool` ("island", "mini" or "" for none),
-## with the diameter (`lo`..`hi`) and height.
+## Shows the island options for `tool` ("island", "mini", "bridge" or ""
+## for none), with the diameter (`lo`..`hi`; a bridge's width) and height.
 ## `with_height` shows the height for an island too (once there is land:
 ## the first island goes at the standard level).
 func show_island_options(tool: String, diameter: float, lo: float, hi: float, height: float, with_height := false) -> void:
@@ -253,6 +255,7 @@ func show_island_options(tool: String, diameter: float, lo: float, hi: float, he
 	_brush.visible = tool == ""
 	_island_checks.visible = tool == "island"
 	_height_row.visible = tool == "mini" or (tool == "island" and with_height)
+	_diameter_label.text = "Width (m)" if tool == "bridge" else "Diameter (m)"
 	# (Quietly: a new range would otherwise clamp the value and report it as typed.)
 	_diameter.set_block_signals(true)
 	_diameter.min_value = lo

@@ -461,7 +461,7 @@ func end_raid() -> void:
 
 func _set_goal(goal: Vector3, route: PackedVector3Array) -> void:
 	_goal = goal
-	_way = route if not route.is_empty() else Game.path_grid().find(global_position, goal)
+	_way = route if not route.is_empty() else Game.find_path(global_position, goal)
 	_way_i = 0
 
 

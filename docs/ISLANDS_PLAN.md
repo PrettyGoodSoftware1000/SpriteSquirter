@@ -106,24 +106,51 @@ An island over another island cannot live in one heightmap. The plan:
 7. **Saving.** Maps and saved games keep a list of Grounds (each like
    today's terrain export), the base one first.
 
-## Stage 3: bridges
+## Stage 3 (0.80): bridges, done
 
-- A wide plank bridge (rope rails, like the concept art) between two
-  points on two Grounds (or two places on one), placed in the editor by
-  dragging from one edge to another. Width chosen (default about 8 m,
-  room for a giant).
-- No steeper than **45 degrees**: the editor refuses (shows red) a bridge
-  whose rise over its run is more than 1. (Walking speed on it follows the
-  slope as on ground: `Villager._slope_speed()`.)
-- A bridge is a walkable surface: a path-grid link with its own height
-  along it; units on it take their height from it. Villagers, gooblins and
-  walking creatures use it (the owner's choice); it can burn and be broken
-  like the existing `RopeBridge`, and villagers repair it.
-- Saved in maps and saved games as its two ends and width.
+The owner's answers: bridges are **free and made only in the map editor**
+for now; **everything that walks crosses them**; villagers **cannot get from
+island to island without one**.
+
+- **The bridge** (`IslandBridge`, `world/island_bridge.gd`): a wide plank
+  deck on three beams, posts along both sides and two rope rails, between
+  two points on land (two islands, or two places on one). It is a `Ground`:
+  its deck height along it (a straight line with a little sag, less on a
+  steep one so no part is over 45 degrees), `has_land` / `is_inside` over its
+  width, never "steep", a ray for picking. `Game.bridges`; group
+  `island_bridges` (the treehouse `RopeBridge`s keep the group `bridges`).
+- **Standing on it.** `Game.ground_at()` counts bridges (`terrain_at()` and
+  `top_ground_at()` do not): on its deck the deck is the ground, even where
+  an island's sloping edge is up to `Game.BRIDGE_OVER` (3 m) above it, at
+  its ends. Walkers look up the ground a step ahead (`Villager._ground_at()`,
+  `Creature._ground_near()`), so they step on and off a bridge's ends; off
+  an end onto a rock slope is allowed if the step itself is not too steep.
+  Walking speed follows its slope as on the ground.
+- **Ways across** (`Routes`, `world/routes.gd`; `Game.find_path()`): on one
+  island the PathGrid's way as before; when the goal is on another ground,
+  or cannot be reached on this one, the shortest way through the bridges'
+  ends (Dijkstra; the PathGrid's ways between ends are kept for 15 s, and
+  forgotten when a bridge comes or goes). Villagers, gooblins (who swim),
+  creatures and the balrog all use it. Without bridges it is exactly the
+  old way-finding. A goal whose height says nothing (not on the ground found
+  there) is taken to be on the walker's own island.
+- **Editor**: the **Bridge** tool: press on land, drag to land, let go.
+  Width 4-16 m (8 at first), typed or Ctrl + wheel. Refused (outline red,
+  and a message) if steeper than 45 degrees, shorter than 6 m, or an end
+  is off the land or on a rock slope. Trees and rocks where the deck is
+  near the ground are cleared. Right-click removes one. Undo covers it.
+- **Saved** in maps and saved games as `bridges`: `{a, b, width}` each.
+- In play, a building cannot go on a bridge; the pointer can send a unit
+  onto one.
+- PathGrid fix: each ground's grid now only walls off the buildings on that
+  ground (it took every building on every ground before).
+- Not yet: burning, breaking or repairing bridges, or villagers building
+  them (the owner may want that later).
 
 ## Open questions for the owner (to ask as they come up)
 
 - Should upper islands be buildable by villagers right away, or only once
   a bridge reaches them?
 - Can gooblin caves be put on upper islands?
-- Do bridges cost the player anything, or are they only made in the editor?
+- Should bridges one day burn, break and be repaired, or be built by
+  villagers?

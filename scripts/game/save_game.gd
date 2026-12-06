@@ -310,6 +310,12 @@ static func _world(play: PlayMode, caves: Array[Node3D]) -> Dictionary:
 		var n := node as Node3D
 		sky_rocks.append([n.global_position.x, n.global_position.y, n.global_position.z, int(n.get_meta("seed", 0)), n.scale.x])
 	out["sky_rocks"] = sky_rocks
+	# Bridges between islands (0.80).
+	var bridges := []
+	for br in Game.bridges:
+		if is_instance_valid(br):
+			bridges.append(br.to_data())
+	out["bridges"] = bridges
 	var rocks := []
 	for node in play.get_tree().get_nodes_in_group("rocks"):
 		var r := node as Node3D
@@ -388,6 +394,7 @@ static func _world_from(w: Dictionary) -> Dictionary:
 		for r: Array in w.get("sky_rocks", []):
 			sky_rocks.append([float(r[0]), float(r[1]), float(r[2]), int(r[3]), float(r[4])])
 		map["sky_rocks"] = sky_rocks
+	map["bridges"] = w.get("bridges", [])
 	# (Since 0.79 with their heights, as maps keep them.)
 	for t: Array in w.get("trees", []):
 		(map.trees as Array).append([float(t[0]), float(t[1]), float(t[2]), int(t[3])] + ([float(t[4])] if t.size() > 4 else []))

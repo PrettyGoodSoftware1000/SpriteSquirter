@@ -293,7 +293,8 @@ func _process(delta: float) -> void:
 		_cooldowns[k] = maxf(0.0, _cooldowns[k] - delta)
 		if _cooldowns[k] <= 0.0:
 			_overcast_used[k] = false
-	_cursor_hit = Game.pick_ground(get_viewport().get_mouse_position())
+	# (Bridges too, 0.80: a unit can be sent onto one.)
+	_cursor_hit = Game.pick_ground(get_viewport().get_mouse_position(), true, true)
 	if _choosing:
 		_update_hover()
 	_hover_field()
@@ -1679,7 +1680,7 @@ func _clear_place_bridges() -> void:
 ## Why a building can't go at `p`, or "" if it can.
 func _placement_problem(p: Vector3, footprint: float) -> String:
 	var terrain := Game.terrain_at(p + Vector3.UP)
-	if not terrain.is_dry(p.x, p.z):
+	if not terrain.is_dry(p.x, p.z) or Game.ground_at(p + Vector3.UP, false) is IslandBridge:
 		return "Buildings need dry land."
 	if not village.in_territory(p):
 		return "Outside your village's influence (the wall of light)."

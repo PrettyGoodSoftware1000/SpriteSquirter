@@ -106,11 +106,22 @@ signal ground_added(g: Terrain)
 var grounds: Array[Terrain] = []
 ## The mini islands (SkyIsland), grounds a flyer can land on.
 var sky_grounds: Array[SkyIsland] = []
+## The bridges between islands (IslandBridge, 0.80): grounds walkers cross.
+var bridges: Array[IslandBridge] = []
+## Goes up whenever a bridge is put down or taken away (Routes forgets the
+## ways it worked out).
+var bridges_version := 0
 ## How far above a point's height a surface may be and still count as the
 ## ground under it (a foot's reach; islands overlap at least this far apart).
 const GROUND_REACH := 2.5
+## How far an island's land may be above a bridge's deck and the deck still
+## be the ground there (more than GROUND_REACH).
+const BRIDGE_OVER := 3.0
 ## The ground the last pick_ground() hit.
 var picked_ground: Ground
+## The route finder of grounds without one (bridges, mini islands): it
+## finds nothing and nothing is in its way.
+var _no_paths := PathGrid.new()
 
 
 ## The dev menu sliders whose starting values are balancing.txt's: the
@@ -136,8 +147,11 @@ func _process(delta: float) -> void:
 
 
 ## The route finder for a ground (the base when none is given), made on
-## first use. A mini island has none of its own: it gets the base's.
+## first use. A bridge or a mini island has none (an empty one): ways
+## across bridges are Routes' (find_path()).
 func path_grid(ground: Ground = null) -> PathGrid:
+	if ground != null and is_instance_valid(ground) and not ground is Terrain:
+		return _no_paths
 	var t := ground as Terrain
 	if t == null or t == terrain or not is_instance_valid(t):
 		if _paths == null or not is_instance_valid(_paths.terrain) or _paths.terrain != terrain:
@@ -153,10 +167,10 @@ func path_grid(ground: Ground = null) -> PathGrid:
 ## The ground under a point: the one whose surface there is highest while no
 ## more than GROUND_REACH above it (so a unit's own feet find the ground it
 ## stands on, and a falling thing the ground it will land on). With
-## `minis` false, mini islands are passed over. Where there is no land at
-## all, the base terrain.
-func ground_at(p: Vector3, minis := true) -> Ground:
-	if grounds.size() <= 1 and (not minis or sky_grounds.is_empty()):
+## `minis` false, mini islands are passed over; with `with_bridges` false,
+## bridges. Where there is no land at all, the base terrain.
+func ground_at(p: Vector3, minis := true, with_bridges := true) -> Ground:
+	if grounds.size() <= 1 and (not minis or sky_grounds.is_empty()) and (not with_bridges or bridges.is_empty()):
 		return terrain
 	var best: Ground = null
 	var best_h := -INF
@@ -173,22 +187,48 @@ func ground_at(p: Vector3, minis := true) -> Ground:
 				if h <= p.y + GROUND_REACH and h > best_h:
 					best = s
 					best_h = h
+	if with_bridges:
+		# On a bridge's deck the deck counts, even where an island's land
+		# is a little above it (where the deck meets the island's sloping
+		# edge, at its ends).
+		var deck: IslandBridge = null
+		var deck_h := -INF
+		for br in bridges:
+			if is_instance_valid(br) and br.has_land(p.x, p.z):
+				var h := br.get_height(p.x, p.z)
+				if h <= p.y + GROUND_REACH and h > deck_h:
+					deck = br
+					deck_h = h
+		if deck != null and deck_h > best_h - BRIDGE_OVER:
+			return deck
 	return best if best != null else terrain
 
 
-## The Terrain ground under a point (as ground_at(), mini islands passed over).
+## The Terrain ground under a point (as ground_at(), mini islands and
+## bridges passed over).
 func terrain_at(p: Vector3) -> Terrain:
-	return ground_at(p, false) as Terrain
+	return ground_at(p, false, false) as Terrain
 
 
-## The highest ground at x/z (seen from the sky).
+## The highest ground at x/z (seen from the sky; bridges passed over).
 func top_ground_at(x: float, z: float, minis := true) -> Ground:
-	return ground_at(Vector3(x, INF, z), minis)
+	return ground_at(Vector3(x, INF, z), minis, false)
 
 
-## The height of the ground under a point (see ground_at()).
+## The height of the ground under a point (see ground_at(); a bridge counts).
 func height_at(p: Vector3) -> float:
-	return terrain_at(p).get_height(p.x, p.z)
+	return ground_at(p, false).get_height(p.x, p.z)
+
+
+## The way from `from` to `to` for a walker, as points to walk through, and
+## across bridges if the way is over one: empty if the straight line is
+## clear (see Routes.find()).
+func find_path(from: Vector3, to: Vector3, swim := false) -> PackedVector3Array:
+	return Routes.find(from, to, swim)
+
+
+func bridges_changed() -> void:
+	bridges_version += 1
 
 
 ## Puts a point onto the ground under it.
@@ -241,7 +281,7 @@ func start(mode: String, map_path := "", size := 384, new_seed := true, map_data
 
 
 ## The point on the ground under a screen position, or null.
-func pick_ground(screen_pos: Vector2, minis := true) -> Variant:
+func pick_ground(screen_pos: Vector2, minis := true, with_bridges := false) -> Variant:
 	picked_ground = null
 	if not is_instance_valid(camera_rig) or not is_instance_valid(terrain):
 		return null
@@ -255,6 +295,8 @@ func pick_ground(screen_pos: Vector2, minis := true) -> Variant:
 	all.assign(grounds if not grounds.is_empty() else [terrain])
 	if minis:
 		all.append_array(sky_grounds)
+	if with_bridges:
+		all.append_array(bridges)
 	for g in all:
 		if not is_instance_valid(g):
 			continue

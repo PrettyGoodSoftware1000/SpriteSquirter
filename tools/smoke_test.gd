@@ -2890,6 +2890,30 @@ func _run() -> void:
 		editor.island_height = 45.0
 		editor._set_island_size(60.0)
 		editor._place_island(Vector3(-50, 47.4, 50))
+		# And a bridge up to it (0.80): dragged from land to land, no steeper
+		# than 45 degrees; undo takes it away.
+		editor._set_tool(EditorMode.Tool.BRIDGE)
+		var high_up: Terrain = game.grounds[1] if game.grounds.size() > 1 else null
+		var ends := _bridge_ends(high_up, Vector2(-50, 50)) if high_up != null else []
+		var too_steep: String = editor.bridge_problem(ends[2], ends[1]) if ends.size() == 3 else "no bridge found"
+		_check(too_steep.begins_with("Too steep") and editor.bridge_problem(ends[0], Vector3(0, 30, 120)) != ""
+			and editor.hud._diameter_label.text == "Width (m)",
+			"a bridge steeper than 45 degrees, or not from land to land, is refused (%s)" % too_steep)
+		if ends.size() == 3:
+			editor._begin_undo()
+			editor._place_bridge(ends[0], ends[1])
+		var placed_bridge: IslandBridge = game.bridges[0] if game.bridges.size() == 1 else null
+		var mid := placed_bridge.point_at(0.5) if placed_bridge != null else Vector3.ZERO
+		_check(placed_bridge != null and game.ground_at(mid + Vector3.UP, false) == placed_bridge
+			and absf(game.height_at(mid + Vector3.UP) - mid.y) < 0.01 and mid.y < maxf(ends[0].y, ends[1].y) and placed_bridge.is_inside(mid.x, mid.z)
+			and game.terrain_at(mid + Vector3.UP) != null and get_tree().get_nodes_in_group("island_bridges").size() == 1,
+			"a bridge up to the high island is a ground walkers stand on (%d m long, %d m wide)" % [
+				roundi(placed_bridge.length()) if placed_bridge != null else 0, roundi(placed_bridge.width) if placed_bridge != null else 0])
+		editor.undo()
+		await get_tree().process_frame
+		_check(game.bridges.is_empty() and get_tree().get_nodes_in_group("island_bridges").is_empty(), "undo takes the bridge away")
+		if ends.size() == 3:
+			editor._place_bridge(ends[0], ends[1])
 		editor._map_name = TEST_MAP
 		path = editor._save()
 		_check(path != "" and FileAccess.file_exists(path), "map saved (%s)" % path)
@@ -2899,6 +2923,7 @@ func _run() -> void:
 		_check((data.sky_islands as Array).size() == get_tree().get_nodes_in_group("sky_islands").size() and (data.sky_trees as Array).size() > 0,
 			"its mini islands are saved, with the tree on one")
 		_check((data.get("grounds", []) as Array).size() == 1, "and its island 45 m up")
+		_check((data.get("bridges", []) as Array).size() == 1, "and the bridge up to it")
 		var listed := MapData.list_maps().filter(func(m: Dictionary) -> bool: return m.path == path)
 		_check(listed.size() == 1, "map is listed in the menu")
 
@@ -2961,6 +2986,46 @@ func _run() -> void:
 				and grid_up != game.path_grid() and grid_up.terrain == high,
 				"someone on the island up there stays on it (%.1f m up, %.1f m from where they began), with its own way-finding" % [
 					climber.global_position.y if is_instance_valid(climber) else 0.0, climber.global_position.distance_to(start_at) if is_instance_valid(climber) else 0.0])
+
+		# Bridges (0.80): the way up to the high island is over the map's
+		# bridge, and someone below walks over it, up onto the island.
+		var bridge: IslandBridge = game.bridges[0] if game.bridges.size() == 1 else null
+		_check(bridge != null, "the map's bridge is there")
+		if bridge != null and high != null:
+			var low_end := bridge.a if bridge.a.y < bridge.b.y else bridge.b
+			var high_end := bridge.b if bridge.a.y < bridge.b.y else bridge.a
+			var out := Vector3(low_end.x - high_end.x, 0.0, low_end.z - high_end.z).normalized()
+			var foot := low_end + out * 5.0
+			foot.y = game.terrain.get_height(foot.x, foot.z)
+			var goal := high_end - out * 6.0
+			goal.y = high.get_height(goal.x, goal.z)
+			var crosses := func(way: PackedVector3Array) -> bool:
+				var near_low := false
+				var near_high := false
+				for p in way:
+					near_low = near_low or Vector2(p.x - low_end.x, p.z - low_end.z).length() < 1.0
+					near_high = near_high or Vector2(p.x - high_end.x, p.z - high_end.z).length() < 1.0
+				return near_low and near_high
+			var way: PackedVector3Array = game.find_path(foot, goal)
+			var gob_way: PackedVector3Array = game.find_path(foot, goal, true)
+			_check(crosses.call(way) and crosses.call(gob_way) and game.path_grid(bridge) != game.path_grid(),
+				"the way up to the high island is over the bridge, for villagers and gooblins (%d points)" % way.size())
+			var walker := WorldPopulator.spawn_villager(game.world_root, game.terrain, foot, 0.5, false, false)
+			walker.global_position = foot
+			walker.set("_target", goal)
+			walker.state = Villager.State.WALK
+			var on_deck := false
+			for k in 160:
+				await _wait(1.0)
+				if not is_instance_valid(walker):
+					break
+				on_deck = on_deck or game.ground_at(walker.global_position, false) == bridge
+				if game.ground_at(walker.global_position, false) == high:
+					break
+			var walked_to := walker.global_position if is_instance_valid(walker) else Vector3.ZERO
+			_check(is_instance_valid(walker) and on_deck and game.ground_at(walked_to, false) == high and walked_to.y > 40.0,
+				"someone below walks over the bridge, up onto the high island (%.1f m up, on %s, %.1f m from where they were going)" % [
+					walked_to.y, game.ground_at(walked_to, false).name, walked_to.distance_to(goal)])
 
 	if _runs("5"):
 		_section("5")
@@ -3643,6 +3708,69 @@ func _open(game: Variant, mode: String, map_path: String, size: int, options := 
 	await get_tree().process_frame
 	await get_tree().process_frame
 	print("opened %s %s %d" % [mode, map_path, size])
+
+
+## Where a bridge from the base island up to `high` (round `center`) can go
+## (0.80): [its end on the base, its end on `high`, a spot on the base too
+## near under that end (too steep)], the quickest to walk; [] if none.
+func _bridge_ends(high: Terrain, center: Vector2) -> Array:
+	var base := Game.terrain
+	var best: Array = []
+	var best_cost := INF
+	var steep: Variant = null
+	for k in 24:
+		var dir := Vector2.from_angle(TAU * k / 24.0)
+		# The end up there: 3 m in from the island's edge, going out this way.
+		var r := 0.0
+		while r < 60.0 and high.is_inside(center.x + dir.x * (r + 1.0), center.y + dir.y * (r + 1.0)):
+			r += 1.0
+		r -= 3.0
+		# (In from the rock slope at the edge, onto ground you can walk.)
+		while r > 5.0 and (high.is_steep(center.x + dir.x * r, center.y + dir.y * r)
+				or high.get_normal(center.x + dir.x * r, center.y + dir.y * r).y < 0.85):
+			r -= 1.0
+		if r <= 5.0:
+			continue
+		var top := Vector3(center.x + dir.x * r, 0.0, center.y + dir.y * r)
+		top.y = high.get_height(top.x, top.z)
+		for d in range(8, 130, 3):
+			var q := Vector2(top.x, top.z) + dir * d
+			if absf(q.x) > Terrain.HALF - 4.0 or absf(q.y) > Terrain.HALF - 4.0:
+				break
+			if high.has_land(q.x, q.y) or not base.is_inside(q.x, q.y):
+				continue
+			if steep == null and not base.is_steep(q.x, q.y) and IslandBridge.grade_of(Vector3(q.x, base.get_height(q.x, q.y), q.y), top) > 1.1:
+				steep = Vector3(q.x, base.get_height(q.x, q.y), q.y)
+			# Gentle dry land at the foot of it, for someone to walk up from.
+			var gentle := true
+			for s: float in [0.0, 3.0, 6.0, 9.0]:
+				var f := q + dir * s
+				if not base.is_dry(f.x, f.y) or base.get_normal(f.x, f.y).y < 0.88:
+					gentle = false
+			if not gentle:
+				continue
+			var low := Vector3(q.x, base.get_height(q.x, q.y), q.y)
+			var grade := IslandBridge.grade_of(low, top)
+			if grade > 0.9:
+				continue
+			# The deck must stay clear above the land below it.
+			var clear := true
+			for s in range(1, 20):
+				var t := s / 20.0
+				var at := low.lerp(top, t)
+				var deck := at.y - minf(d * 0.03, 2.5) * 4.0 * t * (1.0 - t)
+				if t > 0.15 and base.has_land(at.x, at.z) and base.get_height(at.x, at.z) > deck - 0.5:
+					clear = false
+					break
+			if not clear:
+				continue
+			var cost := d / lerpf(1.0, 0.3, clampf((grade - 0.3) / 0.6, 0.0, 1.0))
+			if cost < best_cost:
+				best_cost = cost
+				best = [low, top]
+	if best.is_empty():
+		return []
+	return best + [steep]
 
 
 ## Waits `seconds` of game time.

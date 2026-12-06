@@ -1168,6 +1168,12 @@ func _ground() -> Ground:
 	return Game.ground_at(global_position)
 
 
+## The ground under `p`, a step or a foot away, at the height it walks at:
+## at the end of a bridge (0.80), the bridge or the land.
+func _ground_near(p: Vector3) -> Ground:
+	return Game.ground_at(Vector3(p.x, global_position.y + 1.0, p.z))
+
+
 func _land() -> void:
 	flying = false
 	_alt = 0.0
@@ -1525,7 +1531,8 @@ func _update_locomotion(delta: float) -> void:
 	if not running:
 		var ahead := Vector3(sin(heading), 0.0, cos(heading)) * 2.0 * maxf(size, 0.3)
 		var here := _ground()
-		var rise := (here.get_height(global_position.x + ahead.x, global_position.z + ahead.z)
+		var there := _ground_near(global_position + ahead)
+		var rise := (there.get_height(global_position.x + ahead.x, global_position.z + ahead.z)
 			- here.get_height(global_position.x, global_position.z)) / ahead.length()
 		desired_speed *= lerpf(1.0, Balance.num("slope_slowest"), clampf((rise - Balance.num("slope_slow_from")) / 0.6, 0.0, 1.0))
 	# Grey rock slopes are too steep to walk (Balance "cliff_grade"): it
@@ -1541,7 +1548,8 @@ func _update_locomotion(delta: float) -> void:
 	rotation.y = heading
 	var fwd := Vector3(sin(heading), 0.0, cos(heading))
 	var p := global_position + fwd * speed * delta
-	var standing := _ground()
+	# (The ground there may be another: onto a bridge, or off one.)
+	var standing := _ground_near(p)
 	if not standing.is_inside(p.x, p.z):
 		# Never step off the edge of the island.
 		p = global_position
@@ -1564,8 +1572,8 @@ func _route_aim() -> Vector3:
 		_route_goal = target
 		_route_at = Game.now + 4.0
 		_route_i = 0
-		var grid := Game.path_grid(_ground())
-		_route = PackedVector3Array() if grid.clear_line(global_position, target) else grid.find(global_position, target)
+		# (Across bridges, if the target is on another island.)
+		_route = Game.find_path(global_position, target)
 	while _route_i < _route.size() and _flat(_route[_route_i], global_position) < 2.0 + size:
 		_route_i += 1
 	return _route[_route_i] if _route_i < _route.size() else target
@@ -1577,11 +1585,14 @@ func _route_aim() -> Vector3:
 func _steep_towards(angle: float) -> bool:
 	var reach := 1.0 + size
 	var p := global_position + Vector3(sin(angle), 0.0, cos(angle)) * reach
-	var t := _ground()
+	var t := _ground_near(p)
 	if not t.is_steep(p.x, p.z):
 		return false
-	var rise := absf(t.get_height(p.x, p.z) - t.get_height(global_position.x, global_position.z)) / reach
-	return not t.is_steep(global_position.x, global_position.z) or rise > Balance.num("cliff_grade")
+	var rise := absf(t.get_height(p.x, p.z) - _ground().get_height(global_position.x, global_position.z)) / reach
+	if (t is IslandBridge or _ground() is IslandBridge) and t != _ground():
+		# Off the end of a bridge onto the land (0.80).
+		return rise > Balance.num("cliff_grade")
+	return not _ground().is_steep(global_position.x, global_position.z) or rise > Balance.num("cliff_grade")
 
 
 ## `angle` if the way is clear, else the nearest heading either side of it
@@ -1628,9 +1639,9 @@ func _update_feet(delta: float) -> void:
 			_step_t[k] = 0.0
 			_step_from[k] = _plant[k]
 			var land := homes[k] + fwd * speed * _current_step_time() * 0.8 * stride
-			if not _ground().is_inside(land.x, land.z):
+			if not _ground_near(land).is_inside(land.x, land.z):
 				land = homes[k]
-			land.y = _ground().get_height(land.x, land.z)
+			land.y = _ground_near(land).get_height(land.x, land.z)
 			_step_to[k] = land
 
 
@@ -1641,7 +1652,7 @@ func _current_step_time() -> float:
 
 func _foot_home(side: float, fwd: Vector3, right: Vector3) -> Vector3:
 	var p := global_position + right * side * _foot_spread * size + fwd * speed * 0.25
-	p.y = _ground().get_height(p.x, p.z)
+	p.y = _ground_near(p).get_height(p.x, p.z)
 	return p
 
 
@@ -2017,7 +2028,7 @@ func _start_stomp(point: Vector3) -> void:
 	_action = Action.STOMP
 	var right := Vector3(cos(heading), 0.0, -sin(heading))
 	var k := 1 if (point - global_position).dot(right) > 0.0 else 0
-	point.y = _ground().get_height(point.x, point.z)
+	point.y = _ground_near(point).get_height(point.x, point.z)
 	_stomp_leg = k
 	_stepping[k] = true
 	_step_t[k] = 0.0

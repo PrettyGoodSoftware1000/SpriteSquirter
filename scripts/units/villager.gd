@@ -1411,7 +1411,7 @@ func _process(delta: float) -> void:
 		var next := global_position + _shove * delta
 		# Shoved against a wall, not through it.
 		if _open(next) and (fey or Game.path_grid(_ground()).building_at(next) == null or Game.path_grid(_ground()).building_at(global_position) != null):
-			global_position = Vector3(next.x, _ground().get_height(next.x, next.z), next.z)
+			global_position = Vector3(next.x, _ground_at(next).get_height(next.x, next.z), next.z)
 		_shove = _shove.move_toward(Vector3.ZERO, 16.0 * delta)
 	_think_timer -= delta
 	if _think_timer <= 0.0:
@@ -2434,7 +2434,7 @@ func _add_leaves() -> void:
 func _root() -> void:
 	var p := global_position
 	Game.effects.spawn_dust(p, 0.8)
-	WorldPopulator.spawn_tree(Game.world_root, _ground(), p.x, p.z, randf() * TAU, randi())
+	WorldPopulator.spawn_tree(Game.world_root, Game.terrain_at(p), p.x, p.z, randf() * TAU, randi())
 	for group in ["villagers", "skeletons", "treants"]:
 		remove_from_group(group)
 	queue_free()
@@ -3201,8 +3201,8 @@ func _path_aim(goal: Vector3) -> Vector3:
 		_path_until = Game.now + randf_range(7.0, 10.0)
 		_path_goal = goal
 		_path_i = 0
-		var grid := Game.path_grid(_ground())
-		_path = PackedVector3Array() if grid.clear_line(global_position, goal, goblin) else grid.find(global_position, goal, goblin)
+		# (Across bridges, if the goal is on another island.)
+		_path = Game.find_path(global_position, goal, goblin)
 	while _path_i < _path.size() and _flat_to(_path[_path_i]) < 1.6:
 		_path_i += 1
 	return _path[_path_i] if _path_i < _path.size() else goal
@@ -3212,12 +3212,14 @@ func _path_aim(goal: Vector3) -> Vector3:
 func _grade(dir: Vector3) -> float:
 	var p := global_position
 	var terrain := _ground()
+	# (The ground ahead may be another: onto a bridge, or off one.)
+	var next := _ground_at(p + dir)
 	var here := terrain.get_height(p.x, p.z)
-	var ahead := terrain.get_height(p.x + dir.x, p.z + dir.z)
+	var ahead := next.get_height(p.x + dir.x, p.z + dir.z)
 	if goblin:
 		# Goblins swim: in the water it is the surface that counts.
 		here = maxf(here, terrain.water_level_at(p.x, p.z) - 0.8)
-		ahead = maxf(ahead, terrain.water_level_at(p.x + dir.x, p.z + dir.z) - 0.8)
+		ahead = maxf(ahead, next.water_level_at(p.x + dir.x, p.z + dir.z) - 0.8)
 	return ahead - here
 
 
@@ -3225,13 +3227,18 @@ func _grade(dir: Vector3) -> float:
 ## over (Terrain.is_steep()). Someone already on one may walk off it, but
 ## not straight up or down it; a goblin swims over whatever is under water.
 func _is_cliff(dir: Vector3) -> bool:
-	var terrain := _ground()
 	var p := global_position + dir
-	if goblin and terrain.water_depth(p.x, p.z) > 0.3:
+	var ahead := _ground_at(p)
+	if goblin and ahead.water_depth(p.x, p.z) > 0.3:
 		return false
-	if not terrain.is_steep(p.x, p.z):
+	if not ahead.is_steep(p.x, p.z):
 		return false
-	return not terrain.is_steep(global_position.x, global_position.z) or absf(_grade(dir)) > Balance.num("cliff_grade")
+	var here := _ground()
+	if (here is IslandBridge or ahead is IslandBridge) and ahead != here:
+		# Off the end of a bridge onto the land (0.80): only a real step up
+		# or down stops it.
+		return absf(_grade(dir)) > Balance.num("cliff_grade")
+	return not here.is_steep(global_position.x, global_position.z) or absf(_grade(dir)) > Balance.num("cliff_grade")
 
 
 ## 1 on the flat and downhill, falling to Balance "slope_slowest" as the
@@ -3243,7 +3250,7 @@ func _slope_speed(dir: Vector3) -> float:
 
 ## True if the villager may stand at `p`. Only goblins go into the water.
 func _open(p: Vector3) -> bool:
-	var terrain := _ground()
+	var terrain := _ground_at(p)
 	if not terrain.is_inside(p.x, p.z):
 		return false
 	return goblin or fey or terrain.water_depth(p.x, p.z) < 0.15
@@ -3551,10 +3558,16 @@ func soak() -> void:
 	wet_until = Game.now + Balance.num("wet_seconds")
 
 
-## The ground it stands on (0.79: islands can be stacked; without bridges
-## everyone stays on their own). Game.terrain_at() its feet.
-func _ground() -> Terrain:
-	return Game.terrain_at(global_position)
+## The ground it stands on (0.79: islands can be stacked): an island or a
+## bridge (0.80) between islands. Game.ground_at() its feet.
+func _ground() -> Ground:
+	return Game.ground_at(global_position, false)
+
+
+## The ground it would stand on at `p` (a step away): at the end of a
+## bridge, the bridge or the land.
+func _ground_at(p: Vector3) -> Ground:
+	return Game.ground_at(Vector3(p.x, global_position.y + 0.5, p.z), false)
 
 
 ## Rained on lately, or standing in a river or lake.

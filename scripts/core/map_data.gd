@@ -18,6 +18,8 @@ extends RefCounted
 ##                without it gets the random ones older maps had)
 ##   sky_trees: [[x, y, z, rotation, seed]]  sky_rocks: [[x, y, z, seed, scale]]
 ##                (trees and rocks on the mini islands)
+##   bridges: [IslandBridge.to_data()]  (0.80: {a: [x, y, z], b: [x, y, z],
+##                width}, the two ends of each bridge between islands)
 ## Maps never contain buildings: the player's villagers build those.
 
 const DIR := "user://maps/"
@@ -135,6 +137,9 @@ static func _is_valid(d: Dictionary) -> bool:
 		return false
 	for gd: Variant in d.get("grounds", []):
 		if not gd is Dictionary or not _layers_valid(gd, int(d.size), 2):
+			return false
+	for bd: Variant in d.get("bridges", []):
+		if not bd is Dictionary or not (bd.get("a") is Array and (bd.a as Array).size() == 3 and bd.get("b") is Array and (bd.b as Array).size() == 3):
 			return false
 	return _layers_valid(d, int(d.size), int(d.version)) and d.starts is PackedVector2Array
 

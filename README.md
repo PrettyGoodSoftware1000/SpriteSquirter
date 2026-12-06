@@ -708,6 +708,7 @@ buildings: in the game, villagers build everything.
 | Gooblin path | Draw from a gooblin cave to a start location (or back): raiders from that cave loosely follow it. Several paths can join the same two; each has its own colour, shown only while this brush is picked. Right-click (or Shift+click) removes one |
 | Place island | Click to put down a floating island the size of the outline: **Diameter** typed or Ctrl + mouse wheel (at first a small island's, 174 m). **Generate hills** makes it hilly like a random island (off: a low, almost flat meadow); **Generate trees** and **Generate rocks** put woods and boulder fields on it. Land already there stays. The first island sits at the standard level; after it, **Height** (above or below the first, typed, or hold Shift, press the mouse and drag up or down: it is put down when you let go) puts an island higher or lower, even hanging over another. Its outline shows at that height, with a fainter one on the land under it; it turns red when the island would come within 8 m of the land above or below it there, and such an island is not put down. All the tools work on whichever island is under the pointer |
 | Place mini island | Click to put down a small floating island with a plain grass top, its ghost showing where: **Diameter** (6–80 m) typed or Ctrl + wheel, **Height** typed, or hold Shift, press the mouse and drag up or down (it is put down when you let go). Plant trees and rocks on it with those tools (Erase over it clears it); right-click one to remove it with all on it. The raven can fly up to one, land and walk about on it; its trees and rocks are only to look at |
+| Bridge | Press the mouse on land and drag to land on another island (or elsewhere on the same one): a wide plank bridge with rope rails is put down when you let go, and trees and rocks in its way go. **Width** (4–16 m, at first 8) typed or Ctrl + wheel. No steeper than 45 degrees: its outline turns red, and it is not put down, when it is steeper, too short, or an end is off the land or on a rock slope. Right-click a bridge to remove it. Bridges cost nothing and only the editor makes them (0.80) |
 
 **Ctrl+Z** undoes the last change (each click or stroke is one change).
 Pick the map's **colour palette** in the editor panel: the map is played
@@ -719,11 +720,13 @@ under the grass, layers of rock each standing out a little, ridges
 running down, stalactites, and a few long points (`world/island_rock.gd`).
 The small islands floating round a random island are mini islands too.
 
-Islands at other heights (0.79) are grounds of their own: people,
-gooblins and walking creatures stay on the island they are on (bridges
-between islands come next: `docs/ISLANDS_PLAN.md`), villages can be
+Islands at other heights (0.79) are grounds of their own: villages can be
 founded up there from a start location put on it, and the raven flies
-between islands and mini islands and lands on them.
+between islands and mini islands and lands on them. People, gooblins and
+walking creatures get from one island to another only over a **bridge**
+(0.80, put down with the editor's Bridge tool): they find their way over
+it when where they are going is on the other side, and walk up or down it
+as on a slope (`docs/ISLANDS_PLAN.md`).
 
 Water flows: lower the ground next to a river or lake and the water runs
 in, and wherever water reaches the edge of the island it pours over as a
@@ -938,6 +941,8 @@ tools/raven_new_*.py       The new two-model raven: prepare, rig, animate (from 
 NeutralVillages/           The owner's build orders for neutral villages (Neutral_Build_Order_1.txt, ...)
   game/construction_site.gd  A building going up (the villagers', or the gooblins')
   world/rope_bridge.gd       A rope bridge between two treehouses, and the way over it
+  world/island_bridge.gd     A wide plank bridge between islands (made in the editor), a ground walkers stand on
+  world/routes.gd            Ways across bridges: from island to island, through the bridges' ends
   world/path_grid.gd         Routes over the island that keep off slopes, cliffs, water and buildings
   units/bat.gd               The giant bat that carries villagers off during raids
   units/balrog.gd            The gooblins' giant: guards its cave, grows, raids and casts fireball

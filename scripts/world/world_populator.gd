@@ -84,6 +84,9 @@ static func populate_from_map(parent: Node3D, terrain: Terrain, data: Dictionary
 		spawn_sky_tree(parent, Vector3(t[0], t[1], t[2]), t[3], t[4])
 	for r: Array in data.get("sky_rocks", []):
 		spawn_sky_rock(parent, Vector3(r[0], r[1], r[2]), r[3], r[4])
+	# Bridges between islands (0.80).
+	for d: Dictionary in data.get("bridges", []):
+		parent.add_child(IslandBridge.from_data(d))
 
 
 ## The ground a thing saved at x/z (and height `y`, if saved) stands on:

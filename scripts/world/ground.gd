@@ -2,13 +2,14 @@ class_name Ground
 extends Node3D
 ## Something to stand on (0.79): the base Terrain, an upper island (another
 ## Terrain, lifted to its own height: islands can be stacked, one hanging
-## over another) or a mini island (SkyIsland).
+## over another), a mini island (SkyIsland) or a bridge between islands
+## (IslandBridge, 0.80).
 ##
 ## Every height is in world space. Game.ground_at() finds the ground under a
 ## point (the highest surface at or a little above its feet), so a unit asks
-## the ground it stands on. Without bridges (stage 3, docs/ISLANDS_PLAN.md)
-## walkers stay on their own ground; flyers and falling things change ground
-## as they come down.
+## the ground it stands on. Walkers change ground only over bridges
+## (Routes finds the way); flyers and falling things change ground as they
+## come down.
 
 ## The height of this ground's standard level (its rim and sea level): 0 for
 ## the base Terrain, the island's height for an upper one.

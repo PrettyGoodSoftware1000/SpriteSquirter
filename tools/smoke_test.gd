@@ -2736,6 +2736,9 @@ func _run() -> void:
 		_check(SaveGame.load_game(save_path) == "", "and loads")
 		for k in 4:
 			await get_tree().process_frame
+		# (Built behind the loading screen, 0.85.)
+		while game.loading:
+			await get_tree().process_frame
 		play = get_tree().current_scene.get_node("Controller") as PlayMode
 		village = play.village
 		await _wait(0.5)
@@ -3048,6 +3051,8 @@ func _run() -> void:
 				editor.undo()
 				await get_tree().process_frame
 				_check(editor._routes().size() == paths_before and game.bridges.size() == 1, "undo takes that path and start away")
+		# (One left behind by a run that was stopped would ask to be overwritten.)
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(MapData.path_for(TEST_MAP)))
 		editor._map_name = TEST_MAP
 		path = editor._save()
 		_check(path != "" and FileAccess.file_exists(path), "map saved (%s)" % path)
@@ -3068,6 +3073,8 @@ func _run() -> void:
 		play = get_tree().current_scene.get_node("Controller") as PlayMode
 		_check(Terrain.SIZE == 192, "map size restored")
 		_check(Art.palette_index == 2, "the map is played in its own palette")
+		_check(not game.loading and (game._loading_screen == null or not game._loading_screen.visible),
+			"the map was built behind the loading screen, which is gone now it is there")
 		_check(get_tree().get_nodes_in_group("buildings").is_empty(), "saved map has no buildings")
 		_check(get_tree().get_nodes_in_group("start_markers").size() == placed, "start banners shown")
 		_check(get_tree().get_nodes_in_group("sky_islands").size() == (data.sky_islands as Array).size()
@@ -3240,6 +3247,98 @@ func _run() -> void:
 			var raided_to := raider_up.global_position if is_instance_valid(raider_up) else Vector3.ZERO
 			_check(lowest < mid_y - 3.0,
 				"a gooblin from the high island walks down over the bridge (down to %.1f m on it, its middle at %.1f m)" % [lowest, mid_y])
+			if is_instance_valid(raider_up):
+				raider_up.queue_free()
+			# Islands (0.85): the land below and the high island are two, and
+			# the bridge's deck belongs to both.
+			var span_mid := bridge.point_at(0.5)
+			var low_keys := game.islands_at(foot)
+			var high_keys := game.islands_at(goal)
+			_check(not low_keys.is_empty() and not high_keys.is_empty() and not game.shares_island(low_keys, goal)
+				and game.shares_island(low_keys, span_mid) and game.shares_island(high_keys, span_mid),
+				"the land below and the high island are two islands, and the bridge's deck is on both (%s, %s)" % [low_keys, high_keys])
+			# A walking creature takes no notice of gooblins on another island
+			# (it would only stand at the gap), but sees one on the bridge.
+			var walker_beast := play.creature
+			var walker_was := walker_beast.global_position
+			walker_beast.place(foot, 0.0)
+			var walker_keys := walker_beast.fight_islands()
+			_check(walker_beast.haste() == "fly" or (not walker_beast.can_get_at(walker_keys, goal) and walker_beast.can_get_at(walker_keys, span_mid)
+				and walker_beast.can_get_at(walker_keys, foot + out * 6.0)),
+				"a walking creature sees no gooblins on another island, only on its own and on a bridge from it")
+			# It walks over the bridge without sticking at the rails: sent at a
+			# slant into them, it slides along the deck; its feet past the
+			# rails stand at the deck's height.
+			var across_deck := Vector3(-out.z, 0.0, out.x)
+			walker_beast.place(span_mid, atan2(across_deck.x, across_deck.z))
+			var slid: Vector3 = walker_beast._slide(span_mid + across_deck * bridge.width - out * 1.5)
+			var slid_on := bridge.along(slid.x, slid.z)
+			var past_rail := span_mid + across_deck * (bridge.width * 0.5 + 0.5 * (1.0 + walker_beast._foot_spread) * walker_beast.size)
+			_check(absf(slid_on.y) <= bridge.width * 0.5 and absf(slid_on.x - bridge.along(span_mid.x, span_mid.z).x) * bridge.length() > 1.0
+				and walker_beast._ground_near(past_rail) == bridge,
+				"a creature walking into a bridge's rail slides along the deck, and its feet go through the rails (%.1f m to the side)" % slid_on.y)
+			# Wandering on a bridge, it goes along it, one way or the other.
+			walker_beast.mind.home = span_mid
+			var ways_ok := true
+			for k in 6:
+				walker_beast.place(span_mid, 0.0)
+				walker_beast.has_target = false
+				walker_beast.mind._wander()
+				var aim_on := bridge.along(walker_beast.target.x, walker_beast.target.z)
+				var to_land := game.ground_at(walker_beast.target + Vector3.UP, true, true) != bridge
+				ways_ok = ways_ok and walker_beast.has_target and (absf(aim_on.y) < 0.5 or (to_land and (aim_on.x < 0.0 or aim_on.x > 1.0)))
+			_check(ways_ok, "a creature wandering on a bridge goes along it, towards one end or the other (or off it)")
+			walker_beast.has_target = false
+			walker_beast.place(foot, atan2(-out.x, -out.z))
+			walker_beast.move_to(goal)
+			var beast_crossed := false
+			var off_deck := false
+			for k in 120:
+				await _wait(1.0)
+				var under := game.ground_at(walker_beast.global_position, true, true)
+				if under == bridge and absf(bridge.along(walker_beast.global_position.x, walker_beast.global_position.z).y) > bridge.width * 0.5:
+					off_deck = true
+				if under == high:
+					beast_crossed = true
+					break
+			_check(beast_crossed and not off_deck, "the creature walks over the bridge up onto the high island (%.1f m up)" % walker_beast.global_position.y)
+			walker_beast.place(walker_was, 0.0)
+			walker_beast.has_target = false
+			# Wind Gust (0.85) blows gooblins and villagers off the across_deck of a
+			# bridge, through the rails, and off the edge of an island.
+			var blown_gob := WorldPopulator.spawn_villager(game.world_root, game.terrain, span_mid, 0.5, true, false)
+			blown_gob.global_position = span_mid
+			blown_gob.max_hp = 1e6
+			blown_gob.hp = 1e6
+			var edge_dir := Vector3(-out.z, 0.0, out.x)
+			var edge := goal
+			while high.is_inside(edge.x + edge_dir.x * 6.0, edge.z + edge_dir.z * 6.0):
+				edge += edge_dir
+			edge.y = high.get_height(edge.x, edge.z)
+			var blown_one := WorldPopulator.spawn_villager(game.world_root, high, edge, 0.5, false, false)
+			blown_one.global_position = edge
+			# (Blown to the side of the bridge with open sky beside it: on the
+			# other there may be an island's sloping edge, which is land.)
+			var sky_side := across_deck
+			for sgn: float in [1.0, -1.0]:
+				var open := true
+				for reach: float in [bridge.width * 0.5 + 2.0, 10.0, 20.0, 30.0]:
+					var beside := span_mid + across_deck * sgn * reach
+					var under_it := game.ground_at(beside, false)
+					open = open and (not under_it.has_land(beside.x, beside.z) or under_it.get_height(beside.x, beside.z) < span_mid.y - 10.0)
+				if open:
+					sky_side = across_deck * sgn
+					break
+			WindGust.cast(span_mid, sky_side)
+			WindGust.cast(edge, edge_dir)
+			await _wait(3.0)
+			var gob_fell := not is_instance_valid(blown_gob) or (not blown_gob.is_alive() and blown_gob.global_position.y < span_mid.y - 4.0)
+			var one_fell := not is_instance_valid(blown_one) or (not blown_one.is_alive() and blown_one.global_position.y < edge.y - 4.0)
+			_check(gob_fell and one_fell, "Wind Gust blows a gooblin off the side of a bridge and a villager off the edge of an island: they fall (%s, %s)" % [
+				blown_gob.global_position if is_instance_valid(blown_gob) else "gone", blown_one.global_position if is_instance_valid(blown_one) else "gone"])
+			for someone: Variant in [blown_gob, blown_one]:
+				if is_instance_valid(someone):
+					(someone as Node).queue_free()
 		# A village on an island below the sea (0.84): its first Storehouse
 		# stands on that island, which is not raised up to the sea.
 		var deep := game.add_ground(-60.0)
@@ -3935,9 +4034,12 @@ func _open(game: Variant, mode: String, map_path: String, size: int, options := 
 	game.session.merge(options)
 	game.world_seed = 4242 + size
 	game.village = null
+	# (The world is built a step at a time behind the loading screen, 0.85.)
+	game.loading = true
 	get_tree().change_scene_to_file(MAIN)
 	await get_tree().process_frame
-	await get_tree().process_frame
+	while game.loading:
+		await get_tree().process_frame
 	await get_tree().process_frame
 	print("opened %s %s %d" % [mode, map_path, size])
 

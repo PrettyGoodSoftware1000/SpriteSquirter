@@ -8,6 +8,10 @@ extends Node3D
 ##
 ## A world comes from a saved map file when session.map_path is set, and
 ## otherwise from Game.world_seed at the size in session.size.
+##
+## It is built a step at a time behind the loading screen (0.85), a frame
+## between steps so the bar moves; nothing in the new world runs
+## (_process) until it is all there. Game.loading is true until then.
 
 var terrain: Terrain
 var atmosphere: Atmosphere
@@ -18,6 +22,8 @@ func _ready() -> void:
 	var mode: String = Game.session.mode
 	if mode == "test":
 		# No island: just the model, its lights and the camera.
+		Game.loading = false
+		Game.hide_loading()
 		Game.world_root = self
 		Game.terrain = null
 		Game.grounds = []
@@ -25,6 +31,9 @@ func _ready() -> void:
 		test.name = "Controller"
 		add_child(test)
 		return
+	Game.loading = true
+	process_mode = Node.PROCESS_MODE_DISABLED
+	await _step(0.02, "Reading the map" if Game.session.map_path != "" else "Getting started", Game._loading_title(mode, Game.session.map_path))
 	var map := {}
 	if not Game.session.get("map_data", {}).is_empty():
 		map = Game.session.map_data
@@ -66,10 +75,15 @@ func _ready() -> void:
 	# What the controller needs to know about the world it was given.
 	var info := {"name": "Random island", "starts": PackedVector2Array(), "caves": [], "from_map": false}
 	if not map.is_empty():
+		var levels: Array = map.get("grounds", [])
+		await _step(0.08, "Shaping the islands")
 		terrain.load_map(map)
 		# Islands at other heights (0.79): one upper ground for each level.
-		for gd: Dictionary in map.get("grounds", []):
-			Game.add_ground(float(gd.get("base_level", 0.0))).load_map(gd)
+		for k in levels.size():
+			await _step(0.08 + 0.4 * (k + 1) / (levels.size() + 1), "Shaping the islands (%d of %d)" % [k + 2, levels.size() + 1])
+			var gd: Dictionary = levels[k]
+			Game.add_ground(float(gd.get("base_level", 0.0)), gd)
+		await _step(0.5, "Planting trees and rocks, digging caves, laying bridges")
 		# (A saved game brings its own goblins.)
 		WorldPopulator.populate_from_map(self, terrain, map, mode == "play" and not Game.session.has("save"))
 		info = {"name": map.name, "starts": map.starts, "start_heights": map.get("start_heights", PackedFloat32Array()), "caves": map.caves, "paths": map.get("paths", []), "path_pieces": map.get("path_pieces", []), "from_map": true, "path": Game.session.map_path,
@@ -77,15 +91,20 @@ func _ready() -> void:
 	elif mode == "editor":
 		# A new map is empty sky (0.78), or a random island if asked for.
 		if Game.session.get("random", false):
+			await _step(0.1, "Shaping the island")
 			terrain.generate(Game.world_seed, false)
+			await _step(0.5, "Planting trees and rocks")
 			WorldPopulator.populate_nature(self, terrain, Game.world_seed)
 		else:
 			terrain.generate_blank()
 			info["blank"] = true
 		info.name = ""
 	else:
+		await _step(0.1, "Shaping the island")
 		terrain.generate(Game.world_seed, true)
+		await _step(0.5, "Planting trees and rocks, building villages")
 		info.merge(WorldPopulator.populate(self, terrain, Game.world_seed), true)
+	await _step(0.75, "Setting up the view")
 
 	camera_rig = RtsCamera.new()
 	camera_rig.name = "CameraRig"
@@ -99,6 +118,7 @@ func _ready() -> void:
 	camera_rig.focus_on(Vector3(0.0, camera_rig.height, 0.0), true)
 	terrain.changed.connect(_on_terrain_changed.bind(terrain))
 
+	await _step(0.8, "Founding the villages" if mode == "play" else ("Opening the editor" if mode == "editor" else "Nearly there"))
 	var controller: Node
 	match mode:
 		"play":
@@ -115,6 +135,20 @@ func _ready() -> void:
 			camera_rig.set_zoom(150.0 * Terrain.SCALE, true)
 	controller.name = "Controller"
 	add_child(controller)
+	await _step(0.95, "Nearly there")
+	process_mode = Node.PROCESS_MODE_INHERIT
+	# (A frame or two for the first look at it to be drawn.)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	Game.loading = false
+	Game.hide_loading()
+
+
+## The loading screen at `share`, saying `what`, and a frame for it to be
+## drawn before the next step.
+func _step(share: float, what: String, title := "") -> void:
+	Game.show_loading(share, what, title)
+	await get_tree().process_frame
 
 
 func _on_ground_added(g: Terrain) -> void:

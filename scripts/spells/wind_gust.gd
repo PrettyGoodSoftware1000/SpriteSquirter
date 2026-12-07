@@ -5,8 +5,10 @@ extends RefCounted
 ##
 ## Wind Gust (0.67) blows level across the ground, away from the camera
 ## (the way the player is looking, 0.72), over a patch Balance "gust_width"
-## wide and "gust_length" long centred where it is cast: every gooblin in it (not a charmed one) is pushed
-## "gust_push" metres and knocked over. Cast on the raven (within a few
+## wide and "gust_length" long centred where it is cast: everyone in it,
+## gooblins and villagers (0.85; not a Treant), is pushed "gust_push" metres
+## and knocked over, and over the edge if the edge of a bridge or an island
+## is in the way (Villager.knock_over()). Cast on the raven (within a few
 ## metres of it) it also gives it a tailwind: "gust_raven_speed" times as
 ## fast for "gust_raven_seconds". Cast on the raven itself it blows the way
 ## the raven is going, and lifts a raven on the ground into the air
@@ -24,15 +26,16 @@ static func cast(at: Vector3, dir := Vector3.ZERO) -> int:
 	var half := Balance.num("gust_width") * 0.5
 	var length := Balance.num("gust_length")
 	var hit := 0
-	for node in Game.get_tree().get_nodes_in_group("goblins"):
+	for node in Game.get_tree().get_nodes_in_group("villagers"):
 		var g := node as Villager
-		if g == null or not g.is_alive() or g.charmed():
+		if g == null or not g.is_alive() or g.treant:
 			continue
 		var rel := g.global_position - at
 		rel.y = 0.0
 		if absf(rel.dot(dir)) < length * 0.5 and absf(rel.dot(across)) < half:
 			g.knock_over(dir, Balance.num("gust_push"))
-			hit += 1
+			if g.goblin:
+				hit += 1
 	burst(at - dir * length * 0.5 + Vector3.UP * 1.2, dir, length, half)
 	# A tailwind for the raven.
 	var beast := Game.creature

@@ -454,12 +454,14 @@ func _consider_fleeing() -> bool:
 ## True with a goblin close enough to fight.
 func _enemy_close() -> bool:
 	var near := Creature.REACH * creature.size + 6.0
+	# (Not one on another island, for a creature that walks: 0.85.)
+	var mine := creature.fight_islands()
 	for node in get_tree().get_nodes_in_group("goblins"):
 		var g := node as Villager
-		if g.is_alive() and g.state != Villager.State.HELD and not g.charmed() and creature._flat(g.global_position, creature.global_position) < near:
+		if g.is_alive() and g.state != Villager.State.HELD and not g.charmed() and creature._flat(g.global_position, creature.global_position) < near and creature.can_get_at(mine, g.global_position):
 			return true
 	var rival := creature._rival()
-	return rival != null and creature._flat(rival.global_position, creature.global_position) - 2.0 * rival.size < near
+	return rival != null and creature._flat(rival.global_position, creature.global_position) - 2.0 * rival.size < near and creature.can_get_at(mine, rival.global_position)
 
 
 # --- Deciding -------------------------------------------------------------------
@@ -545,7 +547,11 @@ func marching_on_stores() -> Node3D:
 		var b := node as Creature
 		if b != creature and b.is_threat():
 			marchers.append(b)
+	# (A creature that walks goes after none on another island: 0.85.)
+	var mine := creature.fight_islands()
 	for m in marchers:
+		if not creature.can_get_at(mine, m.global_position):
+			continue
 		for at in stores:
 			if Vector2(m.global_position.x - at.x, m.global_position.z - at.z).length() < reach:
 				var d := m.global_position.distance_to(creature.global_position)
@@ -664,17 +670,72 @@ func seeded() -> void:
 	seed_ready_at = Game.now + Balance.num("forest_seed_cooldown_%d" % mini(seeds_thrown, 3)) * 60.0
 
 
-## A short walk to somewhere near home. (This is not exploring.)
+## A short walk to somewhere near home. (This is not exploring.) On a
+## bridge there are only two ways to go (0.85): along the deck towards one
+## end or the other, and off it onto the land if that end is near. On land,
+## somewhere on the same island.
 func _wander() -> void:
 	var terrain := creature._ground()
 	var reach := 10.0 + 14.0 * creature.size
+	if terrain is IslandBridge:
+		var br := terrain as IslandBridge
+		var at := br.along(creature.global_position.x, creature.global_position.z).x
+		var step := randf_range(reach * 0.5, reach) / br.length()
+		var t := at + step * (1.0 if randf() < 0.5 else -1.0)
+		var spot := br.point_at(clampf(t, 0.0, 1.0))
+		if t < 0.0 or t > 1.0:
+			# Past the end: off it, a little way onto the land there.
+			spot = Routes._land(br, t > 1.0, false)
+		creature.auto_move(spot)
+		_away = true
+		return
+	var island := _roaming_islands(false)
 	for attempt in 8:
 		var a := randf() * TAU
 		var p := home + Vector3(cos(a), 0.0, sin(a)) * randf_range(reach * 0.5, reach)
-		if terrain.is_inside(p.x, p.z) and terrain.is_dry(p.x, p.z):
-			creature.auto_move(p)
+		var spot: Variant = _roam_spot(island, terrain, p)
+		if spot != null:
+			creature.auto_move(spot)
 			_away = true
 			return
+
+
+## The islands it may wander to (0.85, see Game.islands_at()): the one it
+## is on, and exploring, those a bridge from it leads to as well. Empty
+## for a flier, which goes anywhere on its ground.
+func _roaming_islands(over_bridges: bool) -> Array[String]:
+	if creature.haste() == "fly":
+		var everywhere: Array[String] = []
+		return everywhere
+	var mine := Game.islands_at(creature.global_position)
+	var out := mine.duplicate()
+	if over_bridges:
+		for br in Game.bridges:
+			if not is_instance_valid(br):
+				continue
+			var ends := Game.islands_at(br.point_at(0.5))
+			for k in ends:
+				if mine.has(k):
+					out.append_array(ends)
+					break
+	return out
+
+
+## The place at x/z `p` on one of `islands` (on its own ground `terrain`,
+## or another ground a bridge leads to), dry and away from the edge, or
+## null.
+func _roam_spot(islands: Array[String], terrain: Ground, p: Vector3) -> Variant:
+	var tries: Array[Ground] = [terrain]
+	if not islands.is_empty():
+		for g in Game.grounds:
+			tries.append(g)
+	for g in tries:
+		if not is_instance_valid(g) or g is IslandBridge or not g.is_inside(p.x, p.z) or not g.is_dry(p.x, p.z):
+			continue
+		var spot := Vector3(p.x, g.get_height(p.x, p.z), p.z)
+		if islands.is_empty() or Game.shares_island(islands, spot):
+			return spot
+	return null
 
 
 ## Exploring: a long trip, from Balance "explore_least" metres up to half
@@ -684,11 +745,14 @@ func _explore() -> bool:
 	var terrain := creature._ground()
 	var least := Balance.num("explore_least")
 	var most := maxf(Terrain.SIZE * 0.5, least + 1.0)
+	# (On its island, or one a bridge leads to: 0.85.)
+	var islands := _roaming_islands(true)
 	for attempt in 16:
 		var a := randf() * TAU
 		var p := home + Vector3(cos(a), 0.0, sin(a)) * randf_range(least, most)
-		if terrain.is_inside(p.x, p.z) and terrain.is_dry(p.x, p.z):
-			creature.auto_move(p)
+		var spot: Variant = _roam_spot(islands, terrain, p)
+		if spot != null:
+			creature.auto_move(spot)
 			_away = true
 			did("explore", {"battle": _battle_raging()})
 			return true

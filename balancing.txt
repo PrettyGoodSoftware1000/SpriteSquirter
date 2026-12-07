@@ -187,7 +187,8 @@ spell_cooldown_gust      = 20
 # --- Wind Gust (the player's spell) ----------------------------------------------
 # It blows out from the village's middle through where it is cast, over a
 # patch this wide and this long centred there (3 times a Storm Banshee's
-# gust), and blows every gooblin in it this far and knocks it over.
+# gust), and blows everyone in it (gooblins and villagers) this far and knocks
+# them over, off the edge of a bridge or an island if that is in the way.
 gust_width = 30
 gust_length = 30
 gust_push = 60

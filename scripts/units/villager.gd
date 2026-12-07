@@ -1409,8 +1409,14 @@ func _process(delta: float) -> void:
 	hp = minf(max_hp, hp + delta * 0.5)
 	if _shove.length_squared() > 0.01:
 		var next := global_position + _shove * delta
+		# Blown over by a gust, it goes right to the edge, and over it: off
+		# the side of a bridge (through the rails) or off the island (0.85).
+		var blown := Game.now < _fallen_until and not fey
+		if blown and _over_edge(next):
+			_fall_off()
+			return
 		# Shoved against a wall, not through it.
-		if _open(next) and (fey or Game.path_grid(_ground()).building_at(next) == null or Game.path_grid(_ground()).building_at(global_position) != null):
+		if _open(next, blown) and (fey or Game.path_grid(_ground()).building_at(next) == null or Game.path_grid(_ground()).building_at(global_position) != null):
 			global_position = Vector3(next.x, _ground_at(next).get_height(next.x, next.z), next.z)
 		_shove = _shove.move_toward(Vector3.ZERO, 16.0 * delta)
 	_think_timer -= delta
@@ -2479,8 +2485,26 @@ func storm_wind(dir: Vector3) -> int:
 	return hit
 
 
-## Blown over (by a Storm Banshee's gust): it slides `metres` along `dir`
-## and lies on its back a moment before it gets up.
+## True if `p` is past the edge (0.85): no land under it (off the side of
+## a bridge, rails or not, or off the island), or only land far below.
+func _over_edge(p: Vector3) -> bool:
+	var g := Game.ground_at(Vector3(p.x, global_position.y + 0.5, p.z), false)
+	return not g.has_land(p.x, p.z) or g.get_height(p.x, p.z) < global_position.y - 3.0
+
+
+## Over the edge (0.85): it falls, to its death on land below or into the
+## sky under the islands.
+func _fall_off() -> void:
+	_airborne = true
+	_velocity = _shove + Vector3.UP * 2.0
+	_shove = Vector3.ZERO
+	_fallen_until = 0.0
+	_die(false)
+
+
+## Blown over (by a Storm Banshee's gust or Wind Gust): it slides `metres`
+## along `dir` and lies on its back a moment before it gets up. Blown to
+## the edge of a bridge or an island, it goes over (0.85).
 func knock_over(dir: Vector3, metres: float) -> void:
 	if state == State.DEAD or state == State.HELD:
 		return
@@ -3249,9 +3273,9 @@ func _slope_speed(dir: Vector3) -> float:
 
 
 ## True if the villager may stand at `p`. Only goblins go into the water.
-func _open(p: Vector3) -> bool:
+func _open(p: Vector3, to_edge := false) -> bool:
 	var terrain := _ground_at(p)
-	if not terrain.is_inside(p.x, p.z):
+	if not (terrain.has_land(p.x, p.z) if to_edge else terrain.is_inside(p.x, p.z)):
 		return false
 	return goblin or fey or terrain.water_depth(p.x, p.z) < 0.15
 
@@ -3667,7 +3691,14 @@ func _update_dead(delta: float) -> void:
 		_velocity.y -= 20.0 * delta
 		global_position += _velocity * delta
 		_body.rotation.x += delta * 9.0
-		var ground := Game.height_at(global_position)
+		var under := Game.ground_at(global_position, false)
+		if not under.has_land(global_position.x, global_position.z):
+			# Falling into the sky under the islands (0.85): gone.
+			_timer += delta
+			if _timer > 6.0:
+				queue_free()
+			return
+		var ground := under.get_height(global_position.x, global_position.z)
 		if global_position.y <= ground and _velocity.y < 0.0:
 			global_position.y = ground
 			_airborne = false

@@ -204,6 +204,30 @@ earth turning to rock (Terrain._skirt_floor()).
   the ways they make (`paths`, cave to start, as before); an older map's
   paths are cut at bridges into pieces.
 
+## Creatures on bridges, gusts and loading (0.85)
+
+- Each piece of land on a ground is an island of its own
+  (`Terrain.island_at()`: stretches of land along each row, joined to those
+  they touch). `Game.islands_at()` gives the islands something is on (for
+  a bridge's deck, the islands at both its ends and the bridge itself).
+- A walking creature fights, hunts, defends against and flees from only
+  enemies on its islands (`Creature.fight_islands()`, `can_get_at()`); the
+  raven sees them everywhere. It wanders along a bridge (towards one end or
+  off it), wanders on its own island, and explores its own island and
+  those a bridge from it leads to.
+- On a bridge a creature's feet stand at the deck's height a little past
+  its sides (through the rails: `IslandBridge.spans()`), and a step off the
+  deck slides along it instead (`Creature._slide()`; on land, along the
+  edge).
+- A Wind Gust (the spell and the Storm Banshee's) knocks people right to
+  the edge and over it: off the side of a bridge or off an island, they
+  fall to their death (into the sky under the islands, they are gone).
+  The spell now blows villagers about too, not only gooblins.
+- main.gd builds a world a step at a time behind the loading screen
+  (`LoadingScreen`, `Game.loading`); an upper ground is built once (it was
+  built empty first), and chunks with no land are skipped, which made a
+  six-level map load in a third of the time.
+
 ## Open questions for the owner (to ask as they come up)
 
 - Should upper islands be buildable by villagers right away, or only once

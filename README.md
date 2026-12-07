@@ -551,9 +551,10 @@ starts; they carry over into it.
    pixie dust (`fey_...` in `balancing.txt`).
    **Wind Gust** (20 magicko, 20 seconds to cool down): a great gust blows
    level across the ground where you point, away from you (the way the
-   camera looks), 30 m across: every
-   gooblin in it is blown 60 m back and knocked over (three times a Storm
-   Banshee's gust). Point it at the raven (in the air or on the ground)
+   camera looks), 30 m across: everyone in it, gooblins and villagers, is
+   blown 60 m back and knocked over (three times a Storm Banshee's gust),
+   and off the side of a bridge or the edge of an island if that is in the
+   way: they fall to their death. Point it at the raven (in the air or on the ground)
    to cast it on the raven: the gust blows the way the raven is going and
    gives it a tailwind, twice as fast for 15 seconds, and a raven on the
    ground takes off on it (`gust_...` in `balancing.txt`). The gust's
@@ -730,7 +731,13 @@ walking creatures get from one island to another only over a **bridge**
 (0.80, put down with the editor's Bridge tool): they find their way over
 it when where they are going is on the other side, and walk up or down it
 as on a slope (`docs/ISLANDS_PLAN.md`). A gooblin cave can go on any island
-(0.81), and its gooblins raid over the bridges.
+(0.81), and its gooblins raid over the bridges. A walking creature (0.85)
+takes no notice of gooblins on another island (only those on its own and
+on a bridge from it), slides along a bridge's deck rather than sticking at
+its rails (its feet go through them), wanders along a bridge rather than
+across it, and explores its own island and those its bridges lead to.
+
+Maps load behind a loading screen with a bar (0.85).
 
 Water flows: lower the ground next to a river or lake and the water runs
 in, and wherever water reaches the edge of the island it pours over as a
@@ -1005,6 +1012,7 @@ NeutralVillages/           The owner's build orders for neutral villages (Neutra
   ui/hud.gd                Resource counter, spell bar, build menu and the dev menu
   ui/editor_hud.gd         The map editor's panel
   ui/main_menu.gd          The title menu
+  ui/loading_screen.gd     The loading screen and its bar, while a world is built
   ui/ui_theme.gd           Shared panel style
   ui/resource_icon.gd      Vector icons for lumber, stone, food, magicko and people
 ```

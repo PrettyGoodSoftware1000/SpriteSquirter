@@ -157,6 +157,22 @@ func has_land(x: float, z: float) -> bool:
 	return s.x >= 0.0 and s.x <= 1.0 and absf(s.y) <= width * 0.5
 
 
+## Like has_land(), with `extra` metres more to each side (0.85: a giant's
+## feet reach past the rails, and stand at the height of the deck).
+func spans(x: float, z: float, extra: float) -> bool:
+	var s := along(x, z)
+	return s.x >= 0.0 and s.x <= 1.0 and absf(s.y) <= width * 0.5 + extra
+
+
+## `p` moved sideways onto the deck, `margin` in from its sides (its height
+## and how far along it is are kept).
+func onto_deck(p: Vector3, margin := SIDE_MARGIN + 0.05) -> Vector3:
+	var s := along(p.x, p.z)
+	var half := maxf(0.0, width * 0.5 - margin)
+	var f := Vector2(a.x, a.z) + _dir * _run * s.x + _side * clampf(s.y, -half, half)
+	return Vector3(f.x, p.y, f.y)
+
+
 func is_inside(x: float, z: float) -> bool:
 	var s := along(x, z)
 	return s.x >= 0.0 and s.x <= 1.0 and absf(s.y) <= width * 0.5 - SIDE_MARGIN

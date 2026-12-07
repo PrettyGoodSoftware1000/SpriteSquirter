@@ -146,6 +146,26 @@ func _process(delta: float) -> void:
 	now += delta
 
 
+## True while main.gd is building a world (0.85): the loading screen is up.
+var loading := false
+var _loading_screen: LoadingScreen
+
+
+## Puts up the loading screen, its bar `share` of the way (0 to 1), saying
+## `what` (and `title` above the bar, if given).
+func show_loading(share: float, what: String, title := "") -> void:
+	if _loading_screen == null:
+		_loading_screen = LoadingScreen.new()
+		_loading_screen.name = "Loading"
+		add_child(_loading_screen)
+	_loading_screen.show_at(share, what, title)
+
+
+func hide_loading() -> void:
+	if _loading_screen != null:
+		_loading_screen.finish()
+
+
 ## The route finder for a ground (the base when none is given), made on
 ## first use. A bridge or a mini island has none (an empty one): ways
 ## across bridges are Routes' (find_path()).
@@ -243,6 +263,43 @@ func near_bridge_end(p: Vector3, margin := IslandBridge.END_CLEAR) -> bool:
 	return false
 
 
+## The islands something standing at `p` is on (0.85), as keys to compare
+## (see shares_island()): one for land (each piece of land on a ground is
+## its own island), and for a bridge's deck the islands at both its ends
+## and the bridge itself. Empty over the void.
+func islands_at(p: Vector3) -> Array[String]:
+	var out: Array[String] = []
+	var g := ground_at(p + Vector3.UP * 0.5)
+	if g is IslandBridge:
+		var br := g as IslandBridge
+		out.append("bridge %d" % br.get_instance_id())
+		for end: Vector3 in [br.a, br.b]:
+			out.append_array(_island_keys(end, ground_at(end + Vector3.UP, true, false)))
+		return out
+	return _island_keys(p, g)
+
+
+func _island_keys(p: Vector3, g: Ground) -> Array[String]:
+	var out: Array[String] = []
+	if g is Terrain:
+		var k := (g as Terrain).island_at(p.x, p.z)
+		if k >= 0:
+			out.append("%d:%d" % [g.get_instance_id(), k])
+	elif g != null and g.has_land(p.x, p.z):
+		out.append("%d" % g.get_instance_id())
+	return out
+
+
+## True if `p` is on one of the islands in `keys` (from islands_at()): a
+## walker there can get to it without crossing to another island, or is
+## on a bridge from it (0.85).
+func shares_island(keys: Array[String], p: Vector3) -> bool:
+	for k in islands_at(p):
+		if keys.has(k):
+			return true
+	return false
+
+
 ## Puts a point onto the ground under it.
 func on_ground(p: Vector3) -> Vector3:
 	return Vector3(p.x, height_at(p), p.z)
@@ -250,13 +307,17 @@ func on_ground(p: Vector3) -> Vector3:
 
 ## A new upper ground at `level` (an island at another height than the base),
 ## empty sky until islands are stamped into it. The base keeps its own.
-func add_ground(level: float) -> Terrain:
+func add_ground(level: float, map := {}) -> Terrain:
 	var g := Terrain.new()
 	g.upper = true
 	g.base_level = level
 	g.name = "Ground_%d" % roundi(level)
 	terrain.get_parent().add_child(g)
-	g.generate_blank()
+	# (Built once, from a map's ground if given: 0.85.)
+	if map.is_empty():
+		g.generate_blank()
+	else:
+		g.load_map(map)
 	grounds.append(g)
 	ground_added.emit(g)
 	return g
@@ -289,7 +350,21 @@ func start(mode: String, map_path := "", size := 384, new_seed := true, map_data
 		world_seed = randi()
 	village = null
 	day_cycle = null
+	# (Up at once: the old world stays in view until the new one starts.)
+	loading = true
+	show_loading(0.0, "", _loading_title(mode, map_path))
 	get_tree().reload_current_scene()
+
+
+## The big line on the loading screen for a world.
+func _loading_title(mode: String, map_path := "") -> String:
+	if mode == "menu":
+		return "SpriteSquirter"
+	if session.has("save"):
+		return "Loading your game"
+	if map_path != "":
+		return "Loading %s" % map_path.get_file().get_basename().capitalize()
+	return "Opening the map editor" if mode == "editor" else "Making a random island"
 
 
 ## The point on the ground under a screen position, or null.

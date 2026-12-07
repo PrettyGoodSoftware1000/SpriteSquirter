@@ -1171,9 +1171,10 @@ func _ground() -> Ground:
 ## The ground under `p`, a step or a foot away, at the height it walks at:
 ## at the end of a bridge (0.80), the bridge or the land.
 func _ground_near(p: Vector3) -> Ground:
-	# (On a bridge, its deck while it runs under `p`: 0.82.)
+	# (On a bridge, its deck while it runs under `p`, 0.82, and a little
+	# past its sides, where its feet go through the rails: 0.85.)
 	var here := _ground()
-	if here is IslandBridge and here.has_land(p.x, p.z):
+	if here is IslandBridge and (here as IslandBridge).spans(p.x, p.z, (1.0 + _foot_spread) * size):
 		return here
 	return Game.ground_at(Vector3(p.x, global_position.y + 1.0, p.z))
 
@@ -1348,18 +1349,34 @@ func _hit_bat(bat: GiantBat) -> void:
 func _nearest_ground_enemy(within: float) -> Node3D:
 	var best: Node3D = null
 	var best_d := within
+	var mine := fight_islands()
 	for node in get_tree().get_nodes_in_group("goblins"):
 		var g := node as Villager
 		if g.state == Villager.State.HELD or g.charmed() or not g.is_alive():
 			continue
 		var d := _flat(g.global_position, global_position)
-		if d < best_d:
+		if d < best_d and can_get_at(mine, g.global_position):
 			best_d = d
 			best = g
 	var rival := _rival()
-	if rival != null and rival != self and not rival.is_flying() and _flat(rival.global_position, global_position) < best_d:
+	if rival != null and rival != self and not rival.is_flying() and _flat(rival.global_position, global_position) < best_d and can_get_at(mine, rival.global_position):
 		best = rival
 	return best
+
+
+## The islands this creature fights on (0.85; see Game.islands_at()): a
+## walking creature takes no notice of enemies on other islands, where it
+## cannot get at them and would only stand at the gap. Empty for a flier,
+## which sees them everywhere.
+func fight_islands() -> Array[String]:
+	var everywhere: Array[String] = []
+	return everywhere if haste() == "fly" else Game.islands_at(global_position)
+
+
+## True if an enemy at `p` counts for a creature on islands `mine` (from
+## fight_islands()).
+func can_get_at(mine: Array[String], p: Vector3) -> bool:
+	return mine.is_empty() or Game.shares_island(mine, p)
 
 
 func is_auto() -> bool:
@@ -1555,9 +1572,15 @@ func _update_locomotion(delta: float) -> void:
 	# (The ground there may be another: onto a bridge, or off one.)
 	var standing := _ground_near(p)
 	if not standing.is_inside(p.x, p.z):
-		# Never step off the edge of the island.
-		p = global_position
-		has_target = false
+		# Never step off the edge of the island or a bridge's deck, but slide
+		# along it rather than stop (0.85: no rail stops it on a bridge).
+		var slid := _slide(p)
+		if _flat(slid, global_position) < speed * delta * 0.25:
+			p = global_position
+			has_target = false
+		else:
+			p = slid
+		standing = _ground_near(p)
 	# Body height follows the feet and the ground under the belly.
 	var feet_y := (_foot_target_y(0) + _foot_target_y(1)) * 0.5
 	var under := standing.get_height(p.x, p.z)
@@ -1581,6 +1604,23 @@ func _route_aim() -> Vector3:
 	while _route_i < _route.size() and _flat(_route[_route_i], global_position) < 2.0 + size:
 		_route_i += 1
 	return _route[_route_i] if _route_i < _route.size() else target
+
+
+## Where it goes instead of `p`, which is off the land (0.85): on (or onto)
+## a bridge, along the deck; elsewhere along the edge (x or z alone).
+## Where it is if neither is open.
+func _slide(p: Vector3) -> Vector3:
+	var deck := _ground() as IslandBridge
+	if deck == null:
+		deck = _ground_near(p) as IslandBridge
+	if deck != null:
+		var q := deck.onto_deck(p)
+		if _ground_near(q).is_inside(q.x, q.z):
+			return q
+	for q: Vector3 in [Vector3(p.x, p.y, global_position.z), Vector3(global_position.x, p.y, p.z)]:
+		if _ground_near(q).is_inside(q.x, q.z):
+			return q
+	return global_position
 
 
 ## True if the ground in direction `angle` is a grey rock slope it would
@@ -1764,12 +1804,16 @@ func _update_attacks(delta: float) -> void:
 	var hunt_d := HUNT_RANGE if hostile else Balance.num("creature_aggro_range")
 	# Hard at a cave: the gooblins wait (see _siege_until).
 	var sieging := not hostile and Game.now < _siege_until and GoblinRaids.cave_standing(_siege_cave)
+	var mine := fight_islands()
 	for node in ([] if sieging else get_tree().get_nodes_in_group("goblins")):
 		var g := node as Villager
 		# (A charmed goblin is on our side for now.)
 		if g.state == Villager.State.HELD or (not hostile and g.charmed()):
 			continue
 		var d := _flat(g.global_position, global_position)
+		# (Not one on another island, 0.85.)
+		if (d < REACH * size + 1.0 or d < hunt_d) and not can_get_at(mine, g.global_position):
+			continue
 		if d < REACH * size + 1.0:
 			near.append(g)
 			if d < nearest_d:
@@ -1784,7 +1828,7 @@ func _update_attacks(delta: float) -> void:
 	var focus: Node3D = nearest
 	var hunt_pos := hunt.global_position if hunt != null else Vector3.ZERO
 	var hunting := hunt != null
-	if rival != null and not rival.is_flying():
+	if rival != null and not rival.is_flying() and can_get_at(mine, rival.global_position):
 		var d := _flat(rival.global_position, global_position) - 2.0 * rival.size
 		if d < REACH * size + 1.0:
 			if d < nearest_d:
@@ -1985,13 +2029,14 @@ static func _structure_size(node: Node3D) -> float:
 func _structure_near(within: float) -> Node3D:
 	var best: Node3D = null
 	var best_d := within
+	var mine := fight_islands()
 	for group in ["goblin_buildings", "caves"]:
 		for node in get_tree().get_nodes_in_group(group):
 			var n := node as Node3D
 			if not _is_structure(n):
 				continue
 			var d := _flat(n.global_position, global_position) - _structure_size(n)
-			if d < best_d:
+			if d < best_d and can_get_at(mine, n.global_position):
 				best_d = d
 				best = n
 	return best

@@ -468,6 +468,7 @@ func _init_layers() -> void:
 
 
 func _finish() -> void:
+	_land_runs.clear()
 	_ground_px.resize(N * N * 4)
 	_refresh_ground(0, 0, SIZE, SIZE)
 	_height_tex = ImageTexture.create_from_image(_to_image(heights))
@@ -733,6 +734,86 @@ func has_land(x: float, z: float) -> bool:
 	return _land(x, z)
 
 
+## Which island of this ground x/z is on (0.85): land joined to land, side
+## by side, is one island. -1 off the land (a point within 3 m of land
+## counts as on it). Two islands joined by a bridge are still two.
+func island_at(x: float, z: float) -> int:
+	if _land_runs.is_empty():
+		_find_islands()
+	var ci := clampi(roundi(x + HALF), 0, SIZE)
+	var cj := clampi(roundi(z + HALF), 0, SIZE)
+	for r in 4:
+		for dj in range(-r, r + 1):
+			for di in range(-r, r + 1):
+				if maxi(absi(di), absi(dj)) != r:
+					continue
+				var found := _island_cell(ci + di, cj + dj)
+				if found >= 0:
+					return found
+	return -1
+
+
+## Each row's stretches of land, as [first, last, island] (0.85).
+var _land_runs: Array[PackedInt32Array] = []
+
+
+func _island_cell(i: int, j: int) -> int:
+	if i < 0 or j < 0 or i > SIZE or j > SIZE:
+		return -1
+	var runs := _land_runs[j]
+	for k in range(0, runs.size(), 3):
+		if i >= runs[k] and i <= runs[k + 1]:
+			return runs[k + 2]
+	return -1
+
+
+## Works out the islands: the stretches of land along each row, joined to
+## those they touch in the row before (union-find over the stretches).
+func _find_islands() -> void:
+	var parent := PackedInt32Array()
+	var rows: Array[PackedInt32Array] = []
+	for j in N:
+		var row := PackedInt32Array()
+		var start := j * N
+		var i := 0
+		while i < N:
+			var s := island.find(1, start + i)
+			if s < 0 or s >= start + N:
+				break
+			var e := island.find(0, s)
+			if e < 0 or e > start + N:
+				e = start + N
+			var id := parent.size()
+			parent.append(id)
+			row.append(s - start)
+			row.append(e - 1 - start)
+			row.append(id)
+			i = e - start
+		if j > 0:
+			var before := rows[j - 1]
+			for a in range(0, row.size(), 3):
+				for b in range(0, before.size(), 3):
+					if before[b + 1] >= row[a] and before[b] <= row[a + 1]:
+						var ra := _root(parent, row[a + 2])
+						var rb := _root(parent, before[b + 2])
+						if ra != rb:
+							parent[ra] = rb
+		rows.append(row)
+	for r in rows.size():
+		var row := rows[r]
+		for k in range(0, row.size(), 3):
+			row[k + 2] = _root(parent, row[k + 2])
+		rows[r] = row
+	_land_runs = rows
+
+
+static func _root(parent: PackedInt32Array, k: int) -> int:
+	while parent[k] != k:
+		parent[k] = parent[parent[k]]
+		k = parent[k]
+	return k
+
+
 func _land(x: float, z: float) -> bool:
 	var i := roundi(x + HALF)
 	var j := roundi(z + HALF)
@@ -969,6 +1050,7 @@ func _heights_changed(r: Rect2i, center: Vector3, radius: float) -> void:
 	_height_tex_dirty = true
 	_refresh_ground(r.position.x, r.position.y, r.end.x, r.end.y)
 	_queue_settle(r)
+	_land_runs.clear()
 	changed.emit(center, radius)
 
 
@@ -1081,6 +1163,17 @@ func _rebuild_dirty_chunks() -> void:
 	_dirty.clear()
 
 
+## True if any sample a triangle of chunk (cx, cz) could use is land.
+func _chunk_has_land(cx: int, cz: int) -> bool:
+	var i0 := cx * CHUNK
+	var i1 := mini(i0 + CHUNK, SIZE)
+	for j in range(cz * CHUNK, mini(cz * CHUNK + CHUNK, SIZE) + 1):
+		var at := island.find(1, j * N + i0)
+		if at >= 0 and at <= j * N + i1:
+			return true
+	return false
+
+
 func _in(i: int, j: int) -> bool:
 	return i >= 0 and j >= 0 and i <= SIZE and j <= SIZE and island[j * N + i] == 1
 
@@ -1101,6 +1194,16 @@ func _vertex(i: int, j: int) -> Vector3:
 
 
 func _build_chunk(cx: int, cz: int) -> void:
+	var idx := cz * CHUNKS + cx
+	if not _chunk_has_land(cx, cz):
+		# Nothing but sky (0.85: most of an upper ground; quick to skip).
+		if grass != null:
+			grass.set_chunk_land(idx, false)
+		if upper:
+			_chunk_shapes[idx].disabled = true
+			_chunk_shapes[idx].shape = null
+		_chunks[idx].mesh = null
+		return
 	var n := CHUNK + 1
 	var verts := PackedVector3Array()
 	var normals := PackedVector3Array()
@@ -1146,7 +1249,6 @@ func _build_chunk(cx: int, cz: int) -> void:
 			if has_a != has_b:
 				_add_skirt(skirt, Vector2i(i + 1, j), Vector2i(i, j + 1), _vertex(i, j) if has_a else _vertex(i + 1, j + 1), floors)
 
-	var idx := cz * CHUNKS + cx
 	var mi := _chunks[idx]
 	if grass != null:
 		grass.set_chunk_land(idx, not indices.is_empty())

@@ -1001,6 +1001,7 @@ NeutralVillages/           The owner's build orders for neutral villages (Neutra
   game/research.gd         What the Blacksmith can research
   spells/arrow.gd          An arrow, and its bright streak
   units/villager.gd        Villager, warrior, mage (wizard), Storm Banshee and gooblin looks, jobs, fighting, state machine
+  units/gooblin_model.gd   The gooblins' Meshy model and its animation clips (0.86)
   spells/fireball.gd       Projectile
   spells/rain.gd           The rain cloud
   spells/roots.gd          The patch of snaring roots

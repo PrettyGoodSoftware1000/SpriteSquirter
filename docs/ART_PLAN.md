@@ -478,3 +478,46 @@ Blender MCP) and their own animations. Each should move in its own way:
   take off; glides.
 - **Balrog**: a heavy two-legged stride, shoulders rolling, fists and tail
   swinging, the ground smoking where it treads.
+
+## The gooblin (owner's Meshy model, 0.86)
+
+The owner's `Gooblin1.glb` (Dec 2026) is `assets/gooblin/Gooblin1.glb`;
+its three textures are extracted on import (`Gooblin1_Image_0.jpg` is the
+colour, `_1` metal/roughness, `_2` the normal map; only the colour is used).
+
+- 9,100 triangles, 1.9 m tall, faces +Z, from Blender 4.5. A 52-bone
+  Mixamo-named humanoid rig (`mixamorig_Hips` ... with fingers; no jaw,
+  ears or eye bones).
+- Clips: Walking (1.03 s), Running (0.63 s), Alert (4 s), Punch_Combo_5,
+  Weapon_Combo_2, Thrust_Slash, Charged_Slash, Shot_and_Blown_Back, Fall3,
+  Knock_Down_1, Dead, dying_backwards and Walking_Scan_with_Sudden_Look_Back.
+
+Done (0.86):
+1. ✅ Every plain gooblin wears it (`scripts/units/gooblin_model.gd`,
+   `GooblinModel`), scaled 0.92 to the old body's height before each
+   gooblin's own size (about 1.3 to 1.5 m). The old body is still built but
+   hidden, so the code that poses it keeps working. Ogres, gooblin archers
+   (the model has no bow or shooting clip) and skeletons keep the old body.
+2. ✅ `shaders/gooblin.gdshader`: its painted colour texture, cel shaded,
+   with the villagers' ink outline, burn (charred, embers) and tint (hit
+   flash) per gooblin.
+3. ✅ Clips by what it does (`Villager._animate_gooblin()`): Alert standing
+   about; Walking, or Running when going fast (raiding, fleeing), each
+   played as fast as the gooblin really goes; in a fight one of the four
+   attacks (each gooblin its own); Weapon_Combo_2 at work;
+   Shot_and_Blown_Back when a gust knocks it flat; Fall3 when it falls (off
+   an edge, thrown); Dead or dying_backwards when it dies. The clips' travel
+   over the ground is taken out (the hips keep only their height): the game
+   moves the gooblin. A charmed gooblin's pink eyes sit on its head bone.
+   A squashed one is flattened as before.
+
+Not yet / ideas:
+- Knock_Down_1 and Walking_Scan_with_Sudden_Look_Back are unused (a
+  stagger from a blast; a raider looking about).
+- No getting-up clip: after a gust it blends from lying straight back to
+  standing.
+- The attack clips are long combos (2 to 4.5 s); the blows the game deals
+  are not timed to them.
+- Archers and ogres could get Meshy models of their own.
+- The walk and run speeds (`WALK_SPEED`, `RUN_SPEED`) are estimates; feet
+  may slide a little.

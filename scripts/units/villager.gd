@@ -202,6 +202,12 @@ var _velocity := Vector3.ZERO
 var _airborne := false
 var _moving := false
 var _phase := randf() * TAU
+## A plain gooblin's model and its clips (0.86, GooblinModel), or null:
+## then the body built in code (_body) is drawn and posed instead.
+var _gooblin: GooblinModel
+## Where it was last frame, and how fast it has been going (for the clips).
+var _was_at := Vector3.INF
+var _pace := 0.0
 var _speed_scale := randf_range(0.85, 1.15)
 var _run_dir := Vector3.FORWARD
 var _body: Node3D
@@ -425,9 +431,28 @@ func _build_body() -> void:
 		else:
 			_hold("rusty_sword", 0, Vector3(0.0, -0.55, 0.0))
 	scale = Vector3.ONE * _adult_scale * (CHILD_SCALE if child else 1.0)
+	if goblin and not ogre and not archer and not skeleton and not treant:
+		_wear_gooblin(true)
 	# In full detail from the start when villagers are always drawn so.
 	if Game.settings.villager_detail >= ALWAYS_DETAILED:
 		_apply_lod(true)
+
+
+## Puts on the gooblin model (0.86, GooblinModel) in place of the body built
+## in code, or (`on` false: an archer, who holds a bow) takes it off again.
+func _wear_gooblin(on: bool) -> void:
+	if on and _gooblin == null:
+		_gooblin = GooblinModel.new()
+		add_child(_gooblin)
+		_meshes.append(_gooblin.mesh)
+		_body.visible = false
+		_gooblin.play("Alert")
+		_gooblin.player.seek(randf() * 4.0, true)
+	elif not on and _gooblin != null:
+		_meshes.erase(_gooblin.mesh)
+		_gooblin.queue_free()
+		_gooblin = null
+		_body.visible = true
 
 
 func _add_mesh(mesh: Mesh, pos: Vector3, parent: Node3D = null) -> MeshInstance3D:
@@ -1620,7 +1645,13 @@ func set_eye_glow(color: Color) -> void:
 		mi.mesh = eye
 		mi.position = Vector3(sx * 0.105, 1.62, 0.27) if goblin else Vector3(sx * 0.06, 1.625, 0.16)
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_torso.add_child(mi)
+		if _gooblin != null:
+			# (On the model's head, 0.86.)
+			mi.position = _gooblin.eye_spot(0 if sx < 0.0 else 1)
+			mi.scale = Vector3.ONE * 1.5
+			_gooblin.head().add_child(mi)
+		else:
+			_torso.add_child(mi)
 		_pink_eyes.append(mi)
 
 
@@ -2315,6 +2346,8 @@ func become_goblin_archer() -> void:
 	max_hp = Balance.num("goblin_archer_health")
 	hp = max_hp
 	damage = Balance.num("goblin_archer_arrow_damage")
+	# (The model has no bow or shooting clip yet: an archer keeps the old body.)
+	_wear_gooblin(false)
 	_hold("bow", 1, Vector3(0.0, -0.55, 0.0))
 
 
@@ -3294,6 +3327,9 @@ func _pose(k: int, thigh: float, knee: float, arm: float, elbow: float, out: flo
 
 
 func _animate(delta: float) -> void:
+	if _gooblin != null:
+		_animate_gooblin(delta)
+		return
 	if Game.now < _fallen_until:
 		# Knocked flat on its back by a gust.
 		_body.rotation.x = lerpf(_body.rotation.x, -1.4, minf(1.0, delta * 9.0))
@@ -3346,6 +3382,34 @@ func _animate(delta: float) -> void:
 			arm = -0.48
 			elbow = 0.14
 		_pose(k, stride * s, knee, arm, elbow, -0.35 if panicking else -0.08, blend)
+
+
+## The gooblin model's clip for what it is doing (0.86): knocked flat by a
+## gust, kicking in a giant's grip, its attack in a fight, hacking away at
+## work, walking or running as fast as it really goes, or standing about.
+func _animate_gooblin(delta: float) -> void:
+	if _was_at == Vector3.INF:
+		_was_at = global_position
+	var went := Vector2(global_position.x - _was_at.x, global_position.z - _was_at.z).length() / maxf(delta, 0.001)
+	_was_at = global_position
+	_pace = lerpf(_pace, went if _moving else 0.0, minf(1.0, delta * 8.0))
+	var size := scale.y * GooblinModel.MODEL_SCALE
+	if Game.now < _fallen_until:
+		_gooblin.play("Shot_and_Blown_Back", 1.0, 0.1)
+	elif state == State.HELD:
+		_gooblin.play("Alert", 2.2)
+	elif state == State.FIGHT and _in_reach:
+		_gooblin.play(_gooblin.attack, 1.2)
+	elif is_working():
+		_gooblin.play("Weapon_Combo_2", 0.8)
+	elif _pace > 0.25:
+		var walk := GooblinModel.WALK_SPEED * size
+		if _pace > walk * 2.0:
+			_gooblin.play("Running", clampf(_pace / (GooblinModel.RUN_SPEED * size), 0.5, 2.0))
+		else:
+			_gooblin.play("Walking", clampf(_pace / walk, 0.5, 2.2))
+	else:
+		_gooblin.play("Alert", 1.0, 0.3)
 
 
 ## Chopping, digging, foraging and hammering poses.
@@ -3543,6 +3607,9 @@ func squish() -> void:
 	_body.rotation = Vector3.ZERO
 	_body.scale = Vector3(1.8, 0.07, 1.8)
 	_body.position.y = 0.0
+	if _gooblin != null:
+		_gooblin.scale = Vector3(1.8, 0.07, 1.8)
+		_gooblin.player.pause()
 
 
 ## Picked up by the tortoise, which carries the villager about until it
@@ -3654,6 +3721,11 @@ func _die(charred: bool) -> void:
 		Game.village.lost += 1
 	if not goblin and not skeleton and was != State.BURNING:
 		Sound.play("scream", global_position)
+	if _gooblin != null:
+		if _airborne:
+			_gooblin.play("Fall3", 1.0, 0.1)
+		else:
+			_gooblin.die()
 	for group in ["villagers", "people", "goblins", "ogres", "raiders", "soldiers", "wizards", "archers", "necromancers", "banshees", "skeletons"]:
 		remove_from_group(group)
 	if is_instance_valid(village):

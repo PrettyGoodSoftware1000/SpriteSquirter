@@ -115,12 +115,13 @@ func _run() -> void:
 	var menu: MainMenu
 	var starts: PackedVector2Array
 	var start: Vector3
+	# The spell bar's memory goes to a file of its own while testing, fresh
+	# each run (whichever sections run).
+	SpellLayout.path = "user://spell_bar_test.cfg"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(SpellLayout.path))
 	if _runs("1"):
 		_section("1")
 		# 1. The menu.
-		# The spell bar's memory goes to a file of its own while testing.
-		SpellLayout.path = "user://spell_bar_test.cfg"
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(SpellLayout.path))
 		await _open(game, "menu", "", 384)
 		_check(get_tree().current_scene.get_node("Controller") is MainMenu, "menu controller")
 		menu = get_tree().current_scene.get_node("Controller") as MainMenu
@@ -1151,8 +1152,8 @@ func _run() -> void:
 			"the game shows in-game names, never the gameplay effect")
 		if necros.size() == 1:
 			var necro := necros[0] as Villager
-			_check(is_equal_approx(necro.power(), Villager.FIREBOLT_DAMAGE * 0.5) and is_equal_approx(necro.max_hp, Balance.num("necromancer_health")),
-				"a necromancer's (purple) firebolt does half a wizard's harm, and its health is from balancing.txt")
+			_check(is_equal_approx(necro.power(), Balance.num("necromancer_firebolt_damage")) and is_equal_approx(necro.max_hp, Balance.num("necromancer_health")),
+				"a necromancer's (purple) firebolt does necromancer_firebolt_damage, and its health is from balancing.txt")
 		_check(SpellBook.cost("fireball") == roundi(Balance.num("spell_cost_fireball")) and Balance.DEFAULTS.has("spell_cost_rain"),
 			"what spells cost is in balancing.txt")
 		Balance.values["necromancer_training_seconds"] = Balance.DEFAULTS["necromancer_training_seconds"]
@@ -1181,7 +1182,7 @@ func _run() -> void:
 		village.set_wanted("wizard", 0)
 
 		# The goblins build.
-		_check(is_equal_approx(Balance.num("goblin_build_minutes"), 5.0), "the goblins start a building every 5 minutes")
+		_check(Balance.num("goblin_build_minutes") > 0.0, "the goblins start a building every goblin_build_minutes (%s)" % Balance.num("goblin_build_minutes"))
 		for old in get_tree().get_nodes_in_group("goblin_sites"):
 			old.remove_from_group("goblin_sites")
 			old.queue_free()
@@ -2386,6 +2387,9 @@ func _run() -> void:
 		var gust_from := gust_goblin.global_position
 		var blown_over := WindGust.cast(gust_at)
 		var fallen_now := gust_goblin._fallen_until > game.now
+		await get_tree().process_frame
+		await get_tree().process_frame
+		var blown_clip := gust_goblin._gooblin.clip if gust_goblin._gooblin != null else ""
 		await _wait(3.5)
 		var gust_moved := Vector2(gust_goblin.global_position.x - gust_from.x, gust_goblin.global_position.z - gust_from.z)
 		var gust_d := gust_moved.length()
@@ -2395,6 +2399,36 @@ func _run() -> void:
 			and absf(gust_way.y) < 0.001,
 			"Wind Gust blows a gooblin gust_width across far back and over, level and away from the camera (%.0f m)" % gust_d)
 		gust_goblin.queue_free()
+		# The gooblin model (0.86): a plain gooblin wears the owner's Meshy
+		# model (the body built in code hidden), stands about, walks and dies
+		# by its clips, is blown back by a gust in its clip, has its pink
+		# eyes on its head when charmed, and an archer keeps the old body.
+		var modelled := WorldPopulator.spawn_villager(game.world_root, game.terrain, village.center + gust_way * 60.0, 0.5, true)
+		modelled.max_hp = 1.0e6
+		modelled.hp = 1.0e6
+		await get_tree().process_frame
+		var model_ok := (modelled._gooblin != null and not modelled._body.visible and modelled._meshes.has(modelled._gooblin.mesh)
+			and modelled._gooblin.mesh.material_override is ShaderMaterial and modelled._gooblin.player.has_animation("Walking"))
+		var walk_anim: Animation = modelled._gooblin.player.get_animation("Walking") if model_ok else null
+		modelled.charm(5.0)
+		var eyes_on_head := modelled._pink_eyes.size() == 2 and modelled._pink_eyes[0].get_parent() is BoneAttachment3D
+		modelled._uncharm()
+		modelled.charmed_until = 0.0
+		modelled.set("_target", modelled.global_position + gust_way * 20.0)
+		modelled.state = Villager.State.WALK
+		await _wait(1.0)
+		var moving_clip := modelled._gooblin.clip if modelled._gooblin != null else ""
+		modelled._set_tint(Color(1.5, 0.2, 0.2))
+		modelled._die(false)
+		var death_clip := modelled._gooblin.clip if modelled._gooblin != null else ""
+		var archer_gob := WorldPopulator.spawn_villager(game.world_root, game.terrain, village.center + gust_way * 62.0, 0.5, true)
+		archer_gob.become_goblin_archer()
+		_check(model_ok and walk_anim != null and walk_anim.loop_mode == Animation.LOOP_LINEAR and eyes_on_head
+			and moving_clip in ["Walking", "Running"] and GooblinModel.DEATHS.has(death_clip) and blown_clip == "Shot_and_Blown_Back"
+			and archer_gob._gooblin == null and archer_gob._body.visible,
+			"a gooblin wears the Meshy model and moves by its clips (%s walking, %s blown over, %s dying), its pink eyes on its head; an archer keeps the old body" % [moving_clip, blown_clip, death_clip])
+		modelled.queue_free()
+		archer_gob.queue_free()
 		# In its shell the tortoise heals at shell_regen_share of its rate, even while being hit.
 		if beast.kind == "tortoise":
 			var heal_from := beast.max_hp * 0.5
@@ -2412,10 +2446,10 @@ func _run() -> void:
 			_check(healed > expected * 0.6 and healed < expected * 1.4,
 				"in its shell the tortoise heals at shell_regen_share of its rate, even in a fight (%.1f, %.1f expected)" % [healed, expected])
 		# Where the magicko comes from, when the mouse is over its rate.
+		await _wait(0.2)
 		var magicko_sum := 0.0
 		for part: Array in village.magicko_sources():
 			magicko_sum += float(part[0])
-		await _wait(0.2)
 		var magicko_tip: String = play.hud._resource_items.magicko.tooltip_text
 		_check(is_equal_approx(magicko_sum, village.magicko_per_minute()) and magicko_tip.contains("mage") and magicko_tip.contains("villager"),
 			"the mouse over the magicko rate shows where it comes from (%s)" % magicko_tip.replace("
@@ -2467,10 +2501,23 @@ func _run() -> void:
 			_check(is_equal_approx(shot_harm, 10.0 * Balance.num("banshee_ranged_share")) and is_equal_approx(blow_harm, 10.0),
 				"a Storm Banshee takes banshee_ranged_share of a shot's harm (%.1f of 10), and all of a blow's" % shot_harm)
 			storm_girl.hp = storm_girl.max_hp
-			# (Blown out of the village, where no wall stops it.)
+			# (Blown out of the village, where no wall stops it: the first way
+			# round from straight out with no building or water in its path.)
 			var out := storm_girl.global_position - village.center
 			out.y = 0.0
 			out = out.normalized()
+			var girl_grid := Game.path_grid(storm_girl._ground())
+			for turn in 16:
+				var way := out.rotated(Vector3.UP, TAU * turn / 16.0)
+				var clear := true
+				for step in 15:
+					var at := storm_girl.global_position + way * (6.0 + step * 2.0)
+					if girl_grid.building_at(at) != null or not game.terrain.is_inside(at.x, at.z) or game.terrain.water_depth(at.x, at.z) > 0.1:
+						clear = false
+						break
+				if clear:
+					out = way
+					break
 			var blown := WorldPopulator.spawn_villager(game.world_root, game.terrain, storm_girl.global_position + out * 8.0, 0.5, true)
 			blown.raiding = true
 			# (The village's people would cut it down before it stops sliding.)

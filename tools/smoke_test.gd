@@ -1253,8 +1253,9 @@ func _run() -> void:
 			paid = play.raids.start_building()
 			if paid != null:
 				break
-		_check(unpaid == null and paid != null and paid.kind == cheapest and play.raids.junk < 1.0,
-			"without the junk they build nothing; with it, the cheapest kind first (%s)" % cheapest)
+		# (Several kinds may cost the same: any of the cheapest.)
+		_check(unpaid == null and paid != null and is_equal_approx(GoblinRaids.junk_cost(paid.kind), GoblinRaids.junk_cost(cheapest)) and play.raids.junk < 1.0,
+			"without the junk they build nothing; with it, the cheapest kind first (%s, %s junk)" % [paid.kind if paid != null else "none", GoblinRaids.junk_cost(cheapest)])
 		if paid != null:
 			paid.remove_from_group("goblin_sites")
 			paid.queue_free()
@@ -1727,9 +1728,9 @@ func _run() -> void:
 			"there is no limit to how far lumberjacks go for wood")
 		far_tree.queue_free()
 		_check(is_equal_approx(Game.DEFAULT_SETTINGS.goblin_build_speed, 5.0) and is_equal_approx(Game.DEFAULT_SETTINGS.goblin_rate, 1.0)
-			and is_equal_approx(Game.DEFAULT_SETTINGS.goblin_junk_rate, 50.0) and is_equal_approx(Game.DEFAULT_SETTINGS.goblin_junk_per_day, 10.0)
+			and is_equal_approx(Game.DEFAULT_SETTINGS.goblin_junk_rate, 100.0) and is_equal_approx(Game.DEFAULT_SETTINGS.goblin_junk_per_day, 20.0)
 			and not Game.DEFAULT_SETTINGS.has("goblin_rate_growth"),
-			"the owner's sliders are the defaults: Goblin Spawn Rate 1, gooblin build speed 5, Gooblin Junk 50 a minute and 10 more each day")
+			"the owner's sliders are the defaults: Goblin Spawn Rate 1, gooblin build speed 5, Gooblin Junk 100 a minute and 20 more each day")
 		_check(is_equal_approx(Game.DEFAULT_SETTINGS.day_minutes, 5.0) and play.day_cycle.clock_text().contains(":"), "a day is 5 minutes by default (%s)" % play.day_cycle.clock_text())
 		_check(DayCycle.twelve_hour(16.0) == "4:00 pm" and DayCycle.twelve_hour(0.5) == "12:30 am" and DayCycle.twelve_hour(12.25) == "12:15 pm"
 			and DayCycle.twelve_hour(9.0) == "9:00 am" and (play.day_cycle.clock_text().ends_with(" am") or play.day_cycle.clock_text().ends_with(" pm")),
@@ -2264,7 +2265,8 @@ func _run() -> void:
 		beast._alert = false
 		beast._cancel_action()
 		beast.fleeing_until = 0.0
-		_check(beast.mind._consider_defending() and beast.attack_moving, "the creature sets off to attack them")
+		var why_not := "hostile %s, target %s, auto %s, defend weight %.2f" % [beast.hostile, beast.has_target, beast.is_auto(), beast.mind.weight("defend", {"battle": true})]
+		_check(beast.mind._consider_defending() and beast.attack_moving, "the creature sets off to attack them (%s)" % why_not)
 		Balance.values["defensive_weight"] = Balance.DEFAULTS["defensive_weight"]
 		beast.attack_moving = false
 		beast.has_target = false
@@ -2390,6 +2392,7 @@ func _run() -> void:
 		await get_tree().process_frame
 		await get_tree().process_frame
 		var blown_clip := gust_goblin._gooblin.clip if gust_goblin._gooblin != null else ""
+		var blown_ok := gust_goblin._gooblin != null and gust_goblin._gooblin.clips_of("blown").has(blown_clip)
 		await _wait(3.5)
 		var gust_moved := Vector2(gust_goblin.global_position.x - gust_from.x, gust_goblin.global_position.z - gust_from.z)
 		var gust_d := gust_moved.length()
@@ -2423,10 +2426,28 @@ func _run() -> void:
 		var death_clip := modelled._gooblin.clip if modelled._gooblin != null else ""
 		var archer_gob := WorldPopulator.spawn_villager(game.world_root, game.terrain, village.center + gust_way * 62.0, 0.5, true)
 		archer_gob.become_goblin_archer()
+		var death_ok := modelled._gooblin != null and modelled._gooblin.clips_of("deaths").has(death_clip)
 		_check(model_ok and walk_anim != null and walk_anim.loop_mode == Animation.LOOP_LINEAR and eyes_on_head
-			and moving_clip in ["Walking", "Running"] and GooblinModel.DEATHS.has(death_clip) and blown_clip == "Shot_and_Blown_Back"
+			and moving_clip in ["Walking", "Running"] and death_ok and blown_ok
 			and archer_gob._gooblin == null and archer_gob._body.visible,
-			"a gooblin wears the Meshy model and moves by its clips (%s walking, %s blown over, %s dying), its pink eyes on its head; an archer keeps the old body" % [moving_clip, blown_clip, death_clip])
+			"a gooblin wears a Meshy model and moves by its clips (%s walking, %s blown over, %s dying), its pink eyes on its head; an archer keeps the old body" % [moving_clip, blown_clip, death_clip])
+		# Every variant (0.87: Gooblin1 and Gooblin2) has a clip for all it
+		# does, and gooblins come in all of them.
+		var missing: Array[String] = []
+		for v in GooblinModel.VARIANTS.size():
+			var model := GooblinModel.new(v)
+			for role in ["idle", "walk", "run", "work", "blown", "fall", "attacks", "deaths"]:
+				for clip_name in model.clips_of(role):
+					if not model.player.has_animation(clip_name):
+						missing.append("%d %s" % [v + 1, clip_name])
+			model.free()
+		var seen := {}
+		for k in 40:
+			var picked := GooblinModel.new()
+			seen[picked.variant] = true
+			picked.free()
+		_check(missing.is_empty() and seen.size() == GooblinModel.VARIANTS.size(),
+			"every gooblin model has a clip for all it does (missing: %s), and gooblins wear all %d at random" % [", ".join(missing), GooblinModel.VARIANTS.size()])
 		modelled.queue_free()
 		archer_gob.queue_free()
 		# In its shell the tortoise heals at shell_regen_share of its rate, even while being hit.

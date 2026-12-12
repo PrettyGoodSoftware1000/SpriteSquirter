@@ -188,7 +188,7 @@ func junk_rate() -> float:
 ## day gone by.
 func base_junk_rate() -> float:
 	var days := (_day_cycle.day - 1) if _day_cycle != null else 0
-	return maxf(0.0, float(Game.settings.get("goblin_junk_rate", 50.0)) + float(Game.settings.get("goblin_junk_per_day", 10.0)) * days)
+	return maxf(0.0, float(Game.settings.get("goblin_junk_rate", 100.0)) + float(Game.settings.get("goblin_junk_per_day", 20.0)) * days)
 
 
 ## Junk a minute from the standing buildings that make it.
@@ -687,7 +687,7 @@ func rate_report() -> String:
 		balrog_line += ", the next %s min after one dies" % _num2(Balance.num("balrog_respawn_minutes"))
 	lines.append(balrog_line)
 	lines.append("Gooblin Junk: %s a minute (base %s on day %d, +%s a day; buildings %s)" % [_num2(junk_rate()), _num2(base_junk_rate()), day,
-		_num2(float(Game.settings.get("goblin_junk_per_day", 10.0))), _num2(buildings_junk_rate())])
+		_num2(float(Game.settings.get("goblin_junk_per_day", 20.0))), _num2(buildings_junk_rate())])
 	return "\n".join(lines)
 
 

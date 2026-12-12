@@ -19,8 +19,8 @@ const DEFAULT_SETTINGS := {
 	"creature_food": 20.0, # food a full-grown creature eats per minute
 	"creature_grow_minutes": 30.0, # time for the creature to reach full size
 	"goblin_build_speed": 5.0, # how many times as fast the goblins start and finish buildings
-	"goblin_junk_rate": 50.0, # Gooblin Junk the gooblins get a minute on the first day...
-	"goblin_junk_per_day": 10.0, # ...and this much more a minute for every day after
+	"goblin_junk_rate": 100.0, # Gooblin Junk the gooblins get a minute on the first day (0.87: was 50)...
+	"goblin_junk_per_day": 20.0, # ...and this much more a minute for every day after (0.87: was 10)
 	# The creature's spell ranges (0.73): from balancing.txt's
 	# creature_range_<spell> when the game starts (apply_balance_settings()).
 	"creature_range_fireball": 70.0, "creature_range_lightning": 70.0, "creature_range_roots": 70.0,

@@ -521,3 +521,23 @@ Not yet / ideas:
 - Archers and ogres could get Meshy models of their own.
 - The walk and run speeds (`WALK_SPEED`, `RUN_SPEED`) are estimates; feet
   may slide a little.
+
+### The second gooblin (Gooblin2, 0.87)
+
+`assets/gooblin/Gooblin2.glb`: the helmeted gooblin with the fur collar and
+tooth necklace. 1.9 m tall like the first, faces +Z, but a 28-bone rig (no
+fingers) and fewer clips: Walking, Running, Alert, Thrust_Slash,
+Weapon_Combo_2, Knock_Down, Dead, Shot_and_Slow_Fall_Backward and
+Strangled_and_Fall_Forward.
+
+Done (0.87):
+1. ✅ `GooblinModel.VARIANTS`: each model with its eyes and its clip for
+   each thing a gooblin does (`play_role()`); every plain gooblin wears one
+   of the two at random.
+2. ✅ Gooblin2 fights with Thrust_Slash or Weapon_Combo_2, is knocked flat
+   (and falls) with Knock_Down, and dies by Dead,
+   Shot_and_Slow_Fall_Backward (played 1.5 times as fast) or
+   Strangled_and_Fall_Forward (9 s long, played 2.5 times as fast).
+3. ✅ Its eyes (for the charmed pink eyes) found from a front render.
+
+A new variant needs only a line in `VARIANTS` (its file, eyes and clips).

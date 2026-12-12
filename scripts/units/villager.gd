@@ -446,7 +446,7 @@ func _wear_gooblin(on: bool) -> void:
 		add_child(_gooblin)
 		_meshes.append(_gooblin.mesh)
 		_body.visible = false
-		_gooblin.play("Alert")
+		_gooblin.play_role("idle")
 		_gooblin.player.seek(randf() * 4.0, true)
 	elif not on and _gooblin != null:
 		_meshes.erase(_gooblin.mesh)
@@ -3395,21 +3395,21 @@ func _animate_gooblin(delta: float) -> void:
 	_pace = lerpf(_pace, went if _moving else 0.0, minf(1.0, delta * 8.0))
 	var size := scale.y * GooblinModel.MODEL_SCALE
 	if Game.now < _fallen_until:
-		_gooblin.play("Shot_and_Blown_Back", 1.0, 0.1)
+		_gooblin.play_role("blown", 1.0, 0.1)
 	elif state == State.HELD:
-		_gooblin.play("Alert", 2.2)
+		_gooblin.play_role("idle", 2.2)
 	elif state == State.FIGHT and _in_reach:
-		_gooblin.play(_gooblin.attack, 1.2)
+		_gooblin.play_role("attack", 1.2)
 	elif is_working():
-		_gooblin.play("Weapon_Combo_2", 0.8)
+		_gooblin.play_role("work", 0.8)
 	elif _pace > 0.25:
 		var walk := GooblinModel.WALK_SPEED * size
 		if _pace > walk * 2.0:
-			_gooblin.play("Running", clampf(_pace / (GooblinModel.RUN_SPEED * size), 0.5, 2.0))
+			_gooblin.play_role("run", clampf(_pace / (GooblinModel.RUN_SPEED * size), 0.5, 2.0))
 		else:
-			_gooblin.play("Walking", clampf(_pace / walk, 0.5, 2.2))
+			_gooblin.play_role("walk", clampf(_pace / walk, 0.5, 2.2))
 	else:
-		_gooblin.play("Alert", 1.0, 0.3)
+		_gooblin.play_role("idle", 1.0, 0.3)
 
 
 ## Chopping, digging, foraging and hammering poses.
@@ -3723,7 +3723,7 @@ func _die(charred: bool) -> void:
 		Sound.play("scream", global_position)
 	if _gooblin != null:
 		if _airborne:
-			_gooblin.play("Fall3", 1.0, 0.1)
+			_gooblin.play_role("fall", 1.0, 0.1)
 		else:
 			_gooblin.die()
 	for group in ["villagers", "people", "goblins", "ogres", "raiders", "soldiers", "wizards", "archers", "necromancers", "banshees", "skeletons"]:

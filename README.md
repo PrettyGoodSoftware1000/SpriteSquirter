@@ -259,19 +259,16 @@ starts; they carry over into it.
    there: 2 for a tent, potion hut or forge, 10 for a war hut or
    watchtower (`<kind>_spawn`). Only their buildings make them spawn
    faster; the nights alone do not.
-   **Gooblin Junk.** The gooblins build with junk: 50 a minute on the
-   first day and 10 a minute more every day after (the dev menu's
-   **Gooblin Junk rate** and **Gooblin Junk growth**), and 10 a minute
-   more for each potion hut and forge. They build each kind once,
-   cheapest first, and wait until they can pay for the next: a tent (200
-   junk), a potion hut (350), a forge (500), a war hut (1,500), a
-   watchtower (2,000), then round again (`<kind>_junk`). With the
-   standard 5-minute day and 3-minute night that is a tent on day 1, the
-   potion hut and forge on day 2, the war hut about the end of day 4 and
-   the watchtower about day 6, so each night's raid is bigger than the
-   last: about 15 gooblins on night 1, 35 on night 2, 55 on night 3,
-   60-100 and an ogre on night 4, 140 on night 5, then giant bats too. Pointing at a
-   cave shows their junk and how fast it comes in.
+   **Gooblin Junk.** The gooblins build with junk: 100 a minute on the
+   first day and 20 a minute more every day after (the dev menu's
+   **Gooblin Junk rate** and **Gooblin Junk growth**; 50 and 10 before
+   0.87), and each potion hut and forge brings in more
+   (`<kind>_junk_per_minute` in `balancing.txt`). They build each kind
+   once, cheapest first, and wait until they can pay for the next (a
+   tent, a potion hut, a forge, a war hut, a watchtower, each costing its
+   `<kind>_junk`), then round again, so each night's raid is bigger than
+   the last, with ogres and then giant bats. Pointing at a cave shows
+   their junk and how fast it comes in.
    **Ogres and giant bats come from gooblin buildings.** Every **war hut**
    the gooblins finish adds an **ogre** with a spiked club (ten times a
    gooblin's health, three times its damage, too big to pick up or throw,
@@ -660,8 +657,8 @@ before a game starts.
 | Creature food | Food a full-grown creature eats per minute (default 20) |
 | Creature grows in | Minutes for the creature to reach full size (default 30) |
 | Gooblin build speed | How many times as fast the gooblins start and finish buildings (5 by default; every neutral village at the start adds `neutral_goblin_build_speed`) |
-| Gooblin Junk rate | Gooblin Junk the gooblins get a minute on the first day (50) |
-| Gooblin Junk growth | How much more junk a minute they get for every day after (10) |
+| Gooblin Junk rate | Gooblin Junk the gooblins get a minute on the first day (100) |
+| Gooblin Junk growth | How much more junk a minute they get for every day after (20) |
 | Creature fireball / lightning / roots / rain / blood range | How far off the creature casts each of its spells (70, 70, 70, 60 and 45 m; they start at balancing.txt's `creature_range_...`) |
 | Construction rate | How many times as fast your buildings go up |
 | Training time | Multiplies every training time |

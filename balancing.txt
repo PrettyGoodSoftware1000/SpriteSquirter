@@ -348,7 +348,7 @@ skeleton_share = 0.5                # its health and damage, as a share of who i
 goblin_build_minutes = 1            # the gooblins start a new building this often
 goblin_buildings_max = 60          # and stop when they have this many
 # Gooblin Junk (0.64): what the gooblins build with. They get the dev
-# menu's Gooblin Junk rate a minute (50) and its Gooblin Junk growth (10)
+# menu's Gooblin Junk rate a minute (100) and its Gooblin Junk growth (20)
 # more a minute for every day gone by. Each building costs <kind>_junk,
 # paid when they mark it out (they build the kinds cheapest first, and
 # wait until they can pay); once finished it makes its cave spawn
@@ -361,17 +361,17 @@ goblin_buildings_max = 60          # and stop when they have this many
 # round again. Most gooblins die each night, so each raid is about one
 # day's spawning: about 15 on night 1, 35 on night 2, 55 on night 3,
 # 60-100 with an ogre on night 4, 140 on night 5, then more with bats.
-goblin_tent_junk = 200
-goblin_tent_spawn = 2
-goblin_potion_hut_junk = 350
-goblin_potion_hut_spawn = 2
-goblin_potion_hut_junk_per_minute = 10
+goblin_tent_junk = 50
+goblin_tent_spawn = 5
+goblin_potion_hut_junk = 50
+goblin_potion_hut_spawn = 5
+goblin_potion_hut_junk_per_minute = 20
 goblin_forge_junk = 500
 goblin_forge_spawn = 2
-goblin_forge_junk_per_minute = 10
-goblin_war_hut_junk = 1500
+goblin_forge_junk_per_minute = 200
+goblin_war_hut_junk = 50
 goblin_war_hut_spawn = 10
-goblin_watchtower_junk = 2000
+goblin_watchtower_junk = 500
 goblin_watchtower_spawn = 10
 # Gooblin population bounce back: with fewer gooblins than this left alive,
 goblin_bounce_below = 5

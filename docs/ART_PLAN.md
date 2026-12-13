@@ -71,7 +71,7 @@ it up to date as steps are done.
 - **Cloud sessions** are fine for gameplay code.
 - `main` is the single source for both. The usual rules in `CLAUDE.md` hold
   (version +0.01 per update, push the branch and `main`, keep the owner's
-  `balancing.txt`).
+  balancing files).
 - **Keep the sources**: each giant's `.blend` file goes in the repo next to
   its exported `.glb`, so either of us can change it later. Set up Git LFS
   for `.blend`, `.glb` and big `.png` files before many are added.

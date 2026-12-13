@@ -1,0 +1,254 @@
+# SpriteSquirter balancing: buildings
+#
+# Your buildings and the gooblins': what they cost, their health, what they
+# train, and the research at the Blacksmith, the Lumber mill and the Shrine
+# (spell research is in balancing_spells.txt). See balancing.txt for how
+# these files work.
+#
+# Research items: each has
+#   research_<item>_<lumber, stone, food, bones or animus> = what it costs
+#     (write a new line to add a resource; 0 leaves one out)
+#   research_<item>_seconds = how long it takes
+#   research_<item>_tooltip = what its button says it does
+# A tooltip is text, not a number (no # in it: that starts a note). It can
+# use these, which the game fills in from the numbers here:
+#   {bonus}     how much the research adds, in %
+#   {after}     a tool tier: the gathering speed after it, in % of the base
+#   {resource}  a tool tier: what it gathers (food, stone or lumber)
+
+# --- All buildings -------------------------------------------------------------
+building_health = 250
+building_health_per_metre = 5   # added for every metre of the building's height
+building_fire_share = 50%           # buildings catch fire this much as readily as they used to (trees as before)
+repair_per_second = 4               # health a builder or worker puts back into a damaged building a second (by day, not while it burns)
+repair_crew = 2                     # the most villagers repairing one building at once
+
+# Building time. A building needs this many seconds of work for every unit
+# of resource it costs, shared between the villagers building it. A Home
+# (55 resources) is 275 seconds of work: under a minute for 5 villagers.
+build_work_per_resource = 5
+builders_per_building = 5           # the most villagers that work on one building at a time
+
+# Training: seconds to train one recruit (under each building below). Each
+# training building trains one at a time. (The dev menu's training time
+# slider multiplies all of them.)
+
+# --- What each building costs --------------------------------------------------
+# The cost goes with the gameplay name in Names.txt (a Decoration is a
+# building with no use yet). To add a cost that is not listed, write a new
+# line:
+# cost_<gameplay name>_<lumber, stone, food or bones> = number
+cost_home_lumber = 30
+cost_home_stone = 10
+cost_storehouse_lumber = 150
+cost_storehouse_stone = 150
+cost_storehouse_food = 250
+cost_town_guard_lumber = 30
+cost_town_guard_stone = 10
+cost_town_guard_food = 40
+cost_wizardry_tower_lumber = 20
+cost_wizardry_tower_stone = 45
+cost_shrine_stone = 50
+cost_granary_lumber = 30
+cost_granary_stone = 10
+cost_blacksmith_lumber = 50
+cost_blacksmith_stone = 40
+cost_cottage_lumber = 15
+cost_cottage_stone = 5
+cost_cottage_food = 30
+cost_decoration_lumber = 30
+cost_decoration_stone = 30
+cost_showpiece_lumber = 0           # a Showpiece (StoreHouseAlt) costs nothing to build
+cost_showpiece_stone = 0
+cost_lumber_mill_lumber = 40        # the Lumber mill (the Stacked houses)
+cost_lumber_mill_stone = 30
+cost_storm_spire_lumber = 40        # the Storm Spire (the Crystal tower)
+cost_storm_spire_stone = 60
+cost_necromancer_tower_lumber = 0
+cost_necromancer_tower_stone = 40
+cost_necromancer_tower_bones = 30
+
+# --- Homes ----------------------------------------------------------------------
+home_housing = 10                    # villagers a Home has room for
+cottage_housing = 5
+storehouse_housing = 30             # the Storehouse is a block of homes too
+
+# --- Storage ------------------------------------------------------------------
+# What the village can keep. Lumber, stone, food and bones over the limit
+# are lost. Magicko and animus are not stored, so they have no limit.
+storehouse_holds = 300              # of each, for every Storehouse
+granary_holds = 300                 # more food, for every Granary
+
+# --- Rope bridges -----------------------------------------------------------------
+cost_bridge_lumber_per_metre = 1    # rope bridges between treehouses
+bridge_max_length = 50              # metres: about 20 villagers lying end to end
+
+# --- Windmill -------------------------------------------------------------------
+windmill_food_rate = 3              # with a Windmill standing (one is enough; more add nothing), each worker gathers this much more food a minute
+
+# --- Town guard -----------------------------------------------------------------
+warrior_training_seconds = 20       # at a Town guard
+fey_archer_training_seconds = 60    # a Fey Archer, at a Town guard: twice an archer's
+
+# --- Wizardry tower -------------------------------------------------------------
+# It researches spells (balancing_spells.txt) and Overcast (there too).
+wizard_training_seconds = 60        # a mage, at a Wizardry tower
+
+# --- Necromancer tower ------------------------------------------------------------
+# It researches Bloodier Sacrifice (under Blood Sacrifice in balancing_spells.txt).
+necromancer_training_seconds = 30   # a wizard at a Necromancer tower
+necromancers_per_tower = 2
+
+# --- Lumber mill ------------------------------------------------------------------
+archers_per_mill = 4                # archers each Lumber mill can keep (from the start: no bows to research)
+archer_training_seconds = 20      # at a Lumber mill
+lumber_mill_holds = 250             # more lumber the village can store for each Lumber mill
+# The Fancy Arrows (researched here)
+fancy_arrows_damage = 125%          # archers' and Fey Archers' arrows do this much damage
+research_fancy_arrows_lumber = 60
+research_fancy_arrows_stone = 20
+research_fancy_arrows_seconds = 120
+research_fancy_arrows_tooltip = Archers' and Fey Archers' arrows do {bonus}% more damage
+
+# --- Storm Spire ------------------------------------------------------------------
+# A Storm Spire (the Crystal tower) makes Storm Essence and trains Storm
+# Banshees (winged villagers in purple; how they fight is in
+# balancing_villagers_and_gooblins.txt). The Spire itself strikes enemies
+# that come near with chain lightning, paid for in Storm Essence.
+banshees_per_spire = 2              # Storm Banshees each Storm Spire can keep
+banshee_training_seconds = 25       # a Storm Banshee, at a Storm Spire
+storm_essence_per_minute = 10       # Storm Essence each Storm Spire makes a minute
+storm_lightning_range = 50          # metres: the Spire strikes enemies this close...
+storm_lightning_seconds = 10        # ...no more often than this (each Spire still makes storm_essence_per_minute)...
+storm_lightning_cost = 25           # ...and each strike costs this much Storm Essence
+
+# --- Shrine (the Singing rocks) -------------------------------------------------
+animus_per_minute = 1               # animus the village gets a minute without any Shrine (base income)
+animus_per_shrine = 1               # animus each Shrine makes a minute, on top
+# Creature buffs are researched here (what they cost to cast and what they
+# do is in balancing_creatures.txt).
+buff_research_first = 5             # animus the first buff costs to research
+buff_research_step = 5              # and each one after costs this much more
+buff_research_seconds = 240         # each takes this long to research (4 minutes)
+# What each buff's button says. It can use {seconds} and {minutes} (how
+# long it lasts), {cost} (animus to cast), and: Growth {faster} (in %),
+# Flaming Aura {radius} and {damage}, Hasty {speed} (in %), Storm Shield
+# {share} (in %), Flag Bearer {upkeep} and {upkeep_minutes}.
+buff_growth_tooltip = Your creature grows {faster}% faster for {minutes} minutes, shedding yellow sparkles.
+buff_aura_tooltip = Flames fall from your creature for {seconds} seconds, burning every enemy within {radius} metres.
+buff_hasty_tooltip = Your creature moves at {speed}% of its speed for {seconds} seconds, wind streaming off it.
+buff_storm_shield_tooltip = For {seconds} seconds arrows and other blows from afar do your creature {share}% of the harm; little white trails swirl round it.
+buff_flag_tooltip = Your fighters march on the nearest gooblin cave, fighting every gooblin and gooblin building on the way. {cost} animus to raise the flag, then {upkeep} every {upkeep_minutes} minutes; click again to lower it.
+
+# --- Blacksmith -----------------------------------------------------------------
+# Wheelbarrows, sharper swords and three tiers of tools for each of food
+# (pitchforks), stone (picks) and lumber (axes). A tool's second tier waits
+# for its first, the third for its second.
+sharper_swords_bonus = 1.25      # warrior damage is multiplied by this once researched
+tool_tier_bonus = 16.67%            # each tier of pitchforks, picks or axes gathers this much faster (50% after all three)
+
+research_swords_lumber = 30
+research_swords_stone = 60
+research_swords_seconds = 300
+research_swords_tooltip = Warriors do {bonus}% more damage
+
+research_wheelbarrows_lumber = 60
+research_wheelbarrows_stone = 20
+research_wheelbarrows_seconds = 120
+research_wheelbarrows_tooltip = Workers carry three times as much home
+
+research_pitchforks_1_lumber = 15
+research_pitchforks_1_stone = 5
+research_pitchforks_1_seconds = 60
+research_pitchforks_1_tooltip = +{bonus}% of base {resource} gathering speed ({after}% of base after this tier)
+research_pitchforks_2_lumber = 25
+research_pitchforks_2_stone = 10
+research_pitchforks_2_seconds = 80
+research_pitchforks_2_tooltip = +{bonus}% of base {resource} gathering speed ({after}% of base after this tier)
+research_pitchforks_3_lumber = 35
+research_pitchforks_3_stone = 15
+research_pitchforks_3_seconds = 100
+research_pitchforks_3_tooltip = +{bonus}% of base {resource} gathering speed ({after}% of base after this tier)
+
+research_picks_1_lumber = 10
+research_picks_1_stone = 10
+research_picks_1_seconds = 60
+research_picks_1_tooltip = +{bonus}% of base {resource} gathering speed ({after}% of base after this tier)
+research_picks_2_lumber = 15
+research_picks_2_stone = 20
+research_picks_2_seconds = 80
+research_picks_2_tooltip = +{bonus}% of base {resource} gathering speed ({after}% of base after this tier)
+research_picks_3_lumber = 20
+research_picks_3_stone = 30
+research_picks_3_seconds = 100
+research_picks_3_tooltip = +{bonus}% of base {resource} gathering speed ({after}% of base after this tier)
+
+research_axes_1_lumber = 10
+research_axes_1_stone = 10
+research_axes_1_seconds = 60
+research_axes_1_tooltip = +{bonus}% of base {resource} gathering speed ({after}% of base after this tier)
+research_axes_2_lumber = 15
+research_axes_2_stone = 20
+research_axes_2_seconds = 80
+research_axes_2_tooltip = +{bonus}% of base {resource} gathering speed ({after}% of base after this tier)
+research_axes_3_lumber = 20
+research_axes_3_stone = 30
+research_axes_3_seconds = 100
+research_axes_3_tooltip = +{bonus}% of base {resource} gathering speed ({after}% of base after this tier)
+
+# === Gooblin buildings ========================================================
+goblin_build_minutes = 1            # the gooblins start a new building this often
+goblin_buildings_max = 60          # and stop when they have this many
+goblin_cave_health = 10000          # a gooblin cave's health (the Flag Bearer's fighters can bring one down)
+# Gooblin Junk (0.64): what the gooblins build with. They get the dev
+# menu's Gooblin Junk rate a minute (100) and its Gooblin Junk growth (20)
+# more a minute for every day gone by. For each building:
+#   gooblin_<building>_junk_cost             the junk it costs, paid when they mark
+#                                            it out (they build the kinds cheapest
+#                                            first, and wait until they can pay)
+#   gooblin_<building>_gooblin_spawn_per_min once finished, its cave spawns this
+#                                            many more gooblins a minute
+#   gooblin_<building>_junk_income_per_min   and it brings in this much more junk
+#                                            a minute
+#   gooblin_<building>_build_work            how much building work it takes (not
+#                                            what it costs: that is junk); the bigger
+#                                            the number the longer it takes them
+#                                            (build_work_per_resource above applies
+#                                            to them too)
+# At 50 + 10 a day, with a 5-minute day and 3-minute night, and the potion
+# hut's and forge's 10 a minute each: a tent on day 1, the potion hut
+# early on day 2 and the forge by its end, the war hut (and its ogre)
+# about the end of day 4, the watchtower (and its bats) about day 6, then
+# round again. Most gooblins die each night, so each raid is about one
+# day's spawning: about 15 on night 1, 35 on night 2, 55 on night 3,
+# 60-100 with an ogre on night 4, 140 on night 5, then more with bats.
+
+# --- Gooblin tent -----------------------------------------------------------------
+gooblin_tent_junk_cost = 50
+gooblin_tent_gooblin_spawn_per_min = 5
+gooblin_tent_build_work = 50
+
+# --- Gooblin potion hut -----------------------------------------------------------
+gooblin_potion_hut_junk_cost = 50
+gooblin_potion_hut_gooblin_spawn_per_min = 5
+gooblin_potion_hut_junk_income_per_min = 20
+gooblin_potion_hut_build_work = 50
+
+# --- Gooblin forge ----------------------------------------------------------------
+gooblin_forge_junk_cost = 500
+gooblin_forge_gooblin_spawn_per_min = 2
+gooblin_forge_junk_income_per_min = 200
+gooblin_forge_build_work = 50
+
+# --- Gooblin war hut --------------------------------------------------------------
+gooblin_war_hut_junk_cost = 50
+gooblin_war_hut_gooblin_spawn_per_min = 10
+gooblin_war_hut_build_work = 50
+ogres_per_war_hut = 1               # ogres every gooblin war hut keeps (dead ones are replaced at nightfall)
+
+# --- Gooblin watchtower -----------------------------------------------------------
+gooblin_watchtower_junk_cost = 500
+gooblin_watchtower_gooblin_spawn_per_min = 10
+gooblin_watchtower_build_work = 50
+bats_per_watchtower = 1             # giant bats every gooblin watchtower sends with a raid; each carries one villager off to a cave
+bats_from_night = 3                 # no bats before this night

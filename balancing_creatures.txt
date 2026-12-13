@@ -1,0 +1,268 @@
+# SpriteSquirter balancing: creatures
+#
+# What every creature shares, then each creature (the tortoise, the
+# squirrel, the raven) and the gooblins' balrog. Each creature's own
+# spells are under that spell in balancing_spells.txt. See balancing.txt
+# for how these files work.
+
+# === Every creature ===========================================================
+
+# --- Health and fighting (full grown; a newborn has 30% of the health) --------
+creature_health_regen = 1%      # share of its health it heals a second when nothing has hurt it for a while...
+creature_health_regen_delay = 6 # ...that is, for this many seconds (it does not heal while hungry)
+creature_stomp_damage = 200      # in the middle of the stomp, half that at its edge
+creature_strike_damage = 200     # a blow with the fists at the other giant (your creature against the balrog, and back)
+creature_aggro_range = 45       # metres: it goes after any enemy this close to it
+creature_siege_seconds = 15         # once the creature is hitting a gooblin cave it keeps at it this long before it turns on gooblins again (unless you order it about)
+
+# --- Growing, eating, dying ------------------------------------------------------
+creature_gather_amount = 25     # lumber, stone or food a full-grown creature brings in one trip
+creature_young_appetite = 0.5   # under half grown it eats this share of what it otherwise would
+growth_animus_step = 0          # 0: the creature grows by itself, for nothing. Above 0, growing takes
+                                # animus: each tenth of its growth costs this many times which tenth
+                                # it is (1, then 2, then 3...), paid by clicking its portrait
+creature_shrink_on_knockout = 0.25  # share of its size the creature loses when it dies (it grows back)
+creature_getup_health = 1       # share of its health it has when it is brought back to life
+resurrect_animus = 5            # animus it costs to bring the creature back to life, at the Shrine, the first time...
+resurrect_animus_step = 5       # ...and this much more each time after...
+resurrect_animus_most = 25      # ...but never more than this
+
+# --- Stamina, magicko and levels -------------------------------------------------
+creature_stamina = 100
+creature_stamina_regen = 6      # a second, while it is not running or flying
+creature_magicko = 100
+creature_magicko_regen = 1      # a second
+# Levels: stamina, magicko and health each level up with use. The first
+# level takes level_points of it used (stamina spent, magicko spent on
+# spells, health lost), the next twice that, then three times, and so on,
+# but never more than level_points_most for one level.
+level_points = 100
+level_points_most = 1000
+level_max_gain = 0.1            # a level makes the bar this much bigger...
+level_regen_gain = 0.2          # ...and this much quicker to refill
+
+# --- What the creature learns ------------------------------------------------
+# (The knowledge it needs for each spell is under that spell in balancing_spells.txt.)
+knowledge_per_watch = 20        # gained each time it watches you cast a spell
+stored_per_lesson = 100         # the villagers store this much of a resource...
+knowledge_per_lesson = 20       # ...and the creature gains this much towards harvesting it
+knowledge_lumber = 100          # knowledge needed to learn to fetch each resource
+knowledge_stone = 100
+knowledge_food = 100
+# Watching and learning: each time the creature sees you cast a spell, or
+# the villagers store another lesson's worth of a resource, it notices it
+# (and learns from it) with this chance, for a creature of average
+# observance (see observant personality below)...
+notice_chance = 60%
+# ...and when it does, this is the chance it learns extra, for an average
+# knowledge seeker (see knowledgeSeeker personality below), and how much
+# extra (100% doubles what it learned).
+bonus_knowledge_chance = 50%
+bonus_knowledge = 100%
+
+# --- Training: affinities ----------------------------------------------------------
+# Every action in Actions.csv has an affinity from -100 to 100. Bless and
+# Condemn move it (their numbers are under Bless and Condemn in
+# balancing_spells.txt).
+affinity_start = 0              # the creature's affinity for each action to begin with
+# Choices are made at random, weighted by affinity: each spread more makes
+# a thing e (2.7) times as likely, each spread less, e times less likely.
+affinity_spread = 25
+
+# --- What it chooses to do --------------------------------------------------------
+# Each check in a fight (every 5 seconds), the chance the creature runs
+# from it, at an affinity of 0 and a flee personality of 100%. How hurt it
+# is makes no difference by itself: the player trains it (Bless and
+# Condemn on the running-from-battle rows of Actions.csv) to run when it
+# is badly hurt and stand firm when it is not.
+flee_chance = 10%
+# Exploring: now and then, left alone, the creature sets off on a long
+# trip, up to half the map away, and then comes back. Only that counts as
+# exploring (for Bless and Condemn); short walks round where it was sent do not.
+# Left alone, it picks what to do at random: a short wander (this weight),
+# exploring (this weight, times its affinity's weight), or fetching
+# something it has learned to fetch (its affinity's weight: 1 at 0).
+wander_weight = 100%
+explore_weight = 25%
+gather_weight = 150%                # fetching a resource it knows how to fetch is this much as likely as its affinity alone makes it (against wandering)
+explore_least = 40              # metres: the shortest trip that counts as exploring
+# Spells the creature knows: each second it weighs holding off against
+# every place it could cast each one. A use the spell is meant for weighs
+# 1 (rain on enemies, to wet them for chain lightning, rain_enemies_weight
+# under Rain in balancing_spells.txt); mischief (fireball at a villager, a
+# tree or your own building, roots or lightning on your people, a spell
+# cast at nothing, a sacrifice when magicko is plentiful and there is room
+# for more villagers) weighs the creature's mischief weight (below). Each
+# is then multiplied by its affinity's weight, so blessing mischief makes
+# more of it.
+spell_hold_weight = 100%
+mischief_weight = 0.05%         # a mischief cast's weight, for a creature of average mischief (see mischief personality below)
+# Defending: see defensive_personality below.
+defensive_weight = 300%
+defend_range = 200                  # metres from a Storehouse
+
+# --- Personality traits ---------------------------------------------------------
+# Every creature is born with these, and they last its whole life; Bless
+# and Condemn train what it does on top of them. 100% is average. Each one
+# multiplies a chance:
+#   0%    never
+#   50%   half as often as average
+#   100%  average
+#   150%  half as often again as average
+#   200%  twice as often as average
+# Each creature's own are under it below (<creature>_<trait>_personality).
+#
+# flee_personality: how readily it runs from a fight (it multiplies
+#   flee_chance above, then its affinity for running at that health does
+#   the rest). At 100%, untrained: 10% each 5-second check, so it usually
+#   runs within about 50 seconds of fighting; at 200%: 20% (about 25 s);
+#   at 50%: 5% (about 100 s); at 0% it never runs, however it is trained.
+# mischief_personality: how readily it does mischief with the spells it
+#   knows (it multiplies mischief_weight above). At 100%, untrained: about
+#   once every 10 to 30 minutes for each spell it knows; at 1000%: every
+#   1 to 3 minutes; at 0%: never.
+# spellcaster_personality: how readily it casts any spell it knows, useful
+#   or mischief (against spell_hold_weight). At 100%, with gooblins to hit
+#   and nothing trained: it casts about half the times it thinks of it
+#   (every second); at 150%: 60%; at 50%: a third; at 0% it never casts.
+# observant_personality: how readily it notices you casting a spell or the
+#   villagers storing a resource, and learns from it (it multiplies
+#   notice_chance above). At 100%: it notices 60% of the time; at 150%:
+#   90%; at 50%: 30%. (It can never notice more than every time.)
+# knowledgeSeeker_personality: the chance of learning extra when it does
+#   notice something (it multiplies bonus_knowledge_chance). At 100%: 25%
+#   of the time it learns twice as much; at 150%: 37.5%; at 0%: never. It
+#   only speeds up learning new abilities: it does not change its
+#   affinities, how Bless and Condemn work, or how likely it is to do
+#   anything.
+# defensive_personality: how readily it goes to attack gooblins (or the
+#   balrog) marching on the village once they come within defend_range
+#   metres of a Storehouse (it multiplies defensive_weight). With k =
+#   defensive_weight x this, it sets off k/(1+k) of the times it checks
+#   (every 5 seconds): at 300% weight and 100%: 75%; at 160%: 83%; at 0%:
+#   never. It stays out of it when you have sent it somewhere.
+
+# --- Talents (0.67): one talent point for every tenth of the creature's growth --
+# Each creature's own talents are under it below.
+talent_cost = 1                     # talent points a talent costs (in the Creature menu)
+
+# --- Creature buffs ----------------------------------------------------------------
+# Researched at the Shrine (the research price and the buttons' tooltips are
+# under the Shrine in balancing_buildings.txt), cast from the buff bar.
+# Creature Growth
+buff_cost_growth = 1                # animus to cast
+buff_seconds_growth = 120           # how long it lasts
+buff_cooldown_growth = 60           # seconds after it wears off before it can be cast again
+growth_buff_speed = 100%            # how much faster the creature grows while it is on
+# Flaming Aura
+buff_cost_aura = 1                  # animus to cast
+buff_seconds_aura = 30              # how long it lasts
+buff_cooldown_aura = 0              # seconds after it wears off before it can be cast again
+aura_radius = 10                    # metres round the creature it burns
+aura_damage = 5                     # fire damage a second to every enemy that close
+# Hasty
+buff_cost_hasty = 1                 # animus to cast
+buff_seconds_hasty = 15             # how long it lasts
+buff_cooldown_hasty = 0             # seconds after it wears off before it can be cast again
+hasty_speed = 300%                  # how fast the creature moves meanwhile (walking, running and flying)
+# Storm Shield
+buff_cost_storm_shield = 1          # animus to cast
+buff_seconds_storm_shield = 30      # how long it lasts
+buff_cooldown_storm_shield = 0
+storm_shield_ranged_share = 50%     # meanwhile arrows (and anything else from afar) do this share of their harm to the creature
+# Flag Bearer (on until it is clicked off)
+buff_cost_flag = 5                  # animus to raise the flag (every time)...
+buff_upkeep_flag = 1                # ...and this much animus to keep it up...
+buff_upkeep_seconds_flag = 300      # ...every this many seconds (it comes down when the animus runs out)
+buff_cooldown_flag = 0
+
+# === The tortoise =============================================================
+tortoise_health = 2000
+tortoise_walk_stamina = 1       # a second: the tortoise tires slowly as it walks, and walks at half speed with none left
+# Its shell
+shell_damage_share = 0.2        # share of the damage it takes while hiding (1 = the shell is no use, and it never hides)
+shell_think_seconds = 8         # when it is hit, it decides whether to hide at most this often
+shell_healthy_weight = 25%      # with half its health or more it is this much as keen to hide (an even chance at affinity 0 becomes 1 in 5)
+shell_calm_seconds = 5          # it comes out when nothing has hit it for this long...
+shell_max_seconds = 15          # ...or after this long whatever happens
+shell_burst_radius = 9          # coming out, an unseen blast (no harm) knocks enemies this close away...
+shell_burst_force = 14          # ...sliding them off at this many metres a second
+shell_regen_share = 50%         # in its shell it heals at this share of its usual rate, even in a fight
+shell_burst_speed = 25%         # and it moves this much faster...
+shell_burst_seconds = 6         # ...for this long
+# Talent: Shell Shock
+shell_shock_damage = 1000           # every this much that lands on its shell (before the shell's share) lets go chain lightning...
+shell_shock_range = 60              # ...at the nearest enemy this close
+# Personality
+tortoise_defensive_personality = 160%       # guards the town
+tortoise_flee_personality = 100%
+tortoise_mischief_personality = 100%
+tortoise_spellcaster_personality = 80%
+tortoise_observant_personality = 150%        # watchful
+tortoise_knowledgeSeeker_personality = 150%  # curious
+
+# === The squirrel =============================================================
+squirrel_health = 900
+squirrel_run_speed = 1.5        # running on all fours is this many times as fast as walking
+squirrel_run_distance = 20      # metres: it runs any journey longer than this (or up a steep slope, or out of a fight)
+run_stamina_per_second = 5      # the squirrel drops back to a walk when it runs out
+# Forest seeding (the squirrel only): now and then it tosses a magic acorn
+# within half the village's influence of its centre, and a giant magic
+# tree grows there. A rare choice (this weight, times its forestSeeder
+# personality, times its affinity's weight), and after each one it must
+# wait: 15 minutes after the first, 30 after the second, 60 after that.
+forest_seed_weight = 10%
+forest_seed_cooldown_1 = 15     # minutes
+forest_seed_cooldown_2 = 30
+forest_seed_cooldown_3 = 60
+seed_judge_points = 30          # Bless and Condemn move its affinity this much at a time (a rare action)
+# The magic tree: magicko it gives the village a minute, tiny and full
+# grown (it rises between the two as it grows), how many days it takes to
+# grow, and how often it drops a seed that becomes a sapling.
+magic_tree_magicko_small = 10
+magic_tree_magicko_full = 100
+magic_tree_grow_days = 2
+magic_tree_seed_minutes = 2
+# Talent: Forest Fraternity
+fraternity_seconds = 120            # no more often than this, when it is hurt...
+treant_count = 5                    # ...this many of the nearest trees...
+treant_reach = 80                  # ...within this many metres come alive as Treants
+treant_seconds = 600                # how long a Treant fights before it roots again as a tree
+treant_speed = 200%                 # how fast it runs, as a share of a villager (it has a warrior's health and damage)
+# Personality
+squirrel_defensive_personality = 90%
+squirrel_flee_personality = 150%             # a nervous creature
+squirrel_mischief_personality = 100%
+squirrel_spellcaster_personality = 100%
+squirrel_observant_personality = 100%
+squirrel_knowledgeSeeker_personality = 100%
+squirrel_forestSeeder_personality = 100%     # how keen it is on forest seeding (only the squirrel does it)
+
+# === The raven ================================================================
+raven_health = 1000
+raven_fly_distance = 30         # metres: it flies any journey longer than this, and walks shorter ones (unless the way climbs steeply or it is getting out of a fight)
+raven_fly_height = 9            # metres above the ground when full grown
+raven_fly_speed = 2.5           # flying is this many times as fast as walking
+fly_stamina_per_second = 5      # the raven lands when it runs out
+# (Wind Gust cast at the raven: gust_raven_* under Wind Gust in balancing_spells.txt.)
+# Talent: Demon Eye
+demon_eye_range = 60                # a spell cast this close is learned at once
+# Personality
+raven_defensive_personality = 80%
+raven_flee_personality = 100%
+raven_mischief_personality = 100%
+raven_spellcaster_personality = 200%         # a natural spellcaster
+raven_observant_personality = 110%
+raven_knowledgeSeeker_personality = 150%     # curious
+
+# === The balrog (the gooblins' giant; it grows as your creature does) ==========
+balrogs = 1                     # how many the gooblins keep (0 = none)
+balrog_health = 3000            # full grown; a newborn has 30% of it
+balrog_speed = 2.3              # metres a second, at any size (gooblins march at 2.6)
+balrog_guard_radius = 40        # until it is full grown it attacks only what comes this close to its cave
+balrog_fireball_size = 0.5      # it can cast fireball from this share of its full size
+balrog_fireball_seconds = 20    # time between its fireballs
+balrog_fireball_power = 0.5     # share of fireball_damage and fireball_building_damage its fireball does
+balrog_building_damage = 40     # what one of its stomps does to a building, full grown
+balrog_respawn_minutes = 10     # after one dies, the next hatches this much later
+balrog_bones = 200              # bones the village gets for killing a full-grown one

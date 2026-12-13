@@ -1,0 +1,149 @@
+# SpriteSquirter balancing: spells
+#
+# Every spell under its own heading: what it costs you and how long it
+# cools down, what it does, and the creature's own version of it. See
+# balancing.txt for how these files work.
+#
+# For each spell:
+#   spell_cost_<spell>        magicko it costs you to cast
+#   spell_cooldown_<spell>    seconds before you can cast it again (but see Overcast)
+# and for the spells the creature can learn:
+#   knowledge_<spell>         knowledge it needs to learn it (knowledge_per_watch,
+#                             in balancing_creatures.txt, comes each time it watches you)
+#   cooldown_<spell>          seconds it waits before casting the same spell again
+#   creature_cost_<spell>     magicko it costs the creature
+#   creature_range_<spell>    it casts it only at what is this close to it (the dev
+#                             menu's sliders start at these; changing them there
+#                             lasts for the game)
+
+# --- Spell research (at the Wizardry tower) ---------------------------------
+# Click a Wizardry tower (the Moon tower) to research spells, one at a time.
+# Every spell must be researched before it appears on the spell bar. The
+# price rises with each spell researched, whichever spell it is.
+spell_research_animus = 1       # animus the first spell costs to research, paid when it starts...
+spell_research_animus_step = 1  # ...and each one after costs this much more than the last
+spell_research_seconds = 90     # how long each takes, while a Wizardry tower stands
+
+# --- Overcast (researched at the Wizardry tower) ------------------------------
+# Casts a spell once while it cools down, for twice its magicko.
+research_overcast_animus = 10
+research_overcast_seconds = 60
+research_overcast_tooltip = Cast a spell once while it cools down, for twice the magicko
+
+# --- Fireball ---------------------------------------------------------------
+spell_cost_fireball    = 100    # magicko
+spell_cooldown_fireball  = 25
+fireball_damage = 150           # to villagers and gooblins; anything with less health is killed
+fireball_building_damage = 160  # in the middle of the blast
+# The creature's fireball
+creature_friendly_fire = 0.2    # share of that damage your own villagers and buildings take from the creature's fireball
+knowledge_fireball = 100
+cooldown_fireball = 15
+creature_cost_fireball = 30
+creature_range_fireball = 70
+
+# --- Rain -------------------------------------------------------------------
+spell_cost_rain        = 20   # magicko
+spell_cooldown_rain      = 20
+wet_seconds = 180                 # how long rain leaves villagers and gooblins wet
+rain_crop_growth = 500%         # wet wheat grows this much as fast (0.62: rain 25% more effective again; it was 350%)
+# The creature's rain
+knowledge_rain = 100
+cooldown_rain = 50              # (also for rain on the crops)
+creature_cost_rain = 10
+creature_range_rain = 60
+rain_enemies_weight = 30%       # how keen it is to rain on enemies, to wet them for chain lightning (see spell_hold_weight in balancing_creatures.txt)
+
+# --- Roots ------------------------------------------------------------------
+spell_cost_roots       = 30   # magicko
+spell_cooldown_roots     = 20
+# The creature's roots
+knowledge_roots = 100
+cooldown_roots = 25
+creature_cost_roots = 25
+creature_range_roots = 70
+
+# --- Chain lightning ----------------------------------------------------------
+spell_cost_lightning   = 80   # magicko
+spell_cooldown_lightning = 20
+lightning_damage = 130              # to each thing the bolt jumps through
+lightning_jumps = 18                # how many things one bolt can hit
+lightning_jump_range = 15           # metres between one and the next
+lightning_jump_seconds = 0.15       # each jump of chain lightning comes this long after the last
+lightning_wet_jump_chance = 75%     # every wet thing it strikes has this chance of giving the bolt one jump more
+# The creature's chain lightning
+knowledge_lightning = 100
+cooldown_lightning = 13
+creature_cost_lightning = 25
+creature_range_lightning = 70
+
+# --- Blood Sacrifice --------------------------------------------------------------
+# It cannot be overcast, and a second one while it runs does not stack.
+spell_cost_blood       = 0    # magicko
+spell_cooldown_blood     = 30
+blood_sacrifice_boost = 200%            # magicko comes in this much as fast for 30 seconds...
+blood_sacrifice_upgraded_boost = 300%   # ...or this much once Bloodier Sacrifice is researched (below)
+# Bloodier Sacrifice: researched at a Necromancer tower. Its tooltip can
+# use {boost} (blood_sacrifice_upgraded_boost, as "3" for 300%).
+research_blood_x3_animus = 10
+research_blood_x3_seconds = 60
+research_blood_x3_tooltip = Blood Sacrifice makes magicko come in {boost} times as fast
+# The creature's blood sacrifice
+knowledge_blood = 100
+cooldown_blood = 60
+creature_cost_blood = 1
+creature_range_blood = 45
+creature_blood_magicko = 25     # below this much village magicko (or with no room for more villagers) a blood sacrifice is an ordinary thing to do
+
+# --- Bless and Condemn ---------------------------------------------------------
+# They train the creature: every action in Actions.csv has an affinity from
+# -100 to 100 (affinity_start and affinity_spread are in balancing_creatures.txt).
+spell_cost_bless       = 10   # magicko
+spell_cooldown_bless     = 5
+spell_cost_condemn     = 10   # magicko
+spell_cooldown_condemn   = 5
+bless_points = 10               # affinity Bless adds
+condemn_points = 10             # affinity Condemn takes away
+# The same action can only be judged again after this many seconds...
+judge_cooldown = 60
+judge_cooldown_30 = 180         # ...this many once its affinity is 30 or more (or -30 or less)...
+judge_cooldown_60 = 360         # ...60 or more...
+judge_cooldown_80 = 720         # ...80 or more.
+
+# --- Gnomes ---------------------------------------------------------------------
+spell_cost_gnomes      = 75   # magicko
+spell_cooldown_gnomes    = 60
+gnome_count = 5                 # gnomes that come to the building site
+gnome_distance = 50             # metres away they pop up
+gnome_speed = 9                 # metres a second they run to the site
+gnome_work = 1                  # work each adds a second (1 is one villager's)
+
+# --- Kinky Fey Stuff and the fey -----------------------------------------------
+spell_cost_fey         = 200  # magicko (Kinky Fey Stuff)
+spell_cooldown_fey       = 300
+fey_tryst_seconds = 120         # how long the villager is away with the pixie
+fey_birth_seconds = 120         # then births come faster, and every child is fey, for this long
+fey_birth_boost = 200%          # how much faster births come meanwhile
+fey_speed = 150%                # how fast the fey fly, as a share of walking
+fey_magicko = 200%              # magicko a fey villager makes, as a share of an ordinary one's
+
+# --- Charm Offensive ----------------------------------------------------------
+spell_cost_charm       = 50   # magicko
+spell_cooldown_charm     = 30
+charm_radius = 8                # metres across the spot, from its middle
+charm_seconds = 70              # how long a charmed gooblin fights for you
+charm_share = 50%               # of the gooblins caught in it, the share that are charmed
+
+# --- Wind Gust ----------------------------------------------------------------
+# It blows out from the village's middle through where it is cast, over a
+# patch this wide and this long centred there (3 times a Storm Banshee's
+# gust), and blows everyone in it (gooblins and villagers) this far and knocks
+# them over, off the edge of a bridge or an island if that is in the way.
+spell_cost_gust        = 20   # magicko (Wind Gust)
+spell_cooldown_gust      = 10
+gust_width = 30
+gust_length = 30
+gust_push = 80
+gust_raven_speed = 200%             # cast at the raven: a tailwind, this much as fast...
+gust_raven_seconds = 15             # ...for this long
+gust_raven_flight = 60              # cast on the raven on the ground, it takes off and flies on this far (or to where it was going)

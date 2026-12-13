@@ -1,0 +1,83 @@
+# SpriteSquirter balancing: villagers and gooblins
+#
+# What the villagers and the gooblins fight with. (What trains them and how
+# many each building keeps is in balancing_buildings.txt.) See
+# balancing.txt for how these files work.
+
+# === Villagers ===============================================================
+
+# --- Villagers --------------------------------------------------------------
+villager_health = 15
+villager_damage = 9             # per blow
+villager_attack_seconds = 1.0   # time between blows
+
+# --- Warriors -----------------------------------------------------------------
+warrior_health = 250
+warrior_damage = 30             # (sharper_swords_bonus, at the Blacksmith, multiplies it)
+
+# --- Archers ------------------------------------------------------------------
+archer_health = 150
+archer_arrow_damage = 35        # (fancy_arrows_damage, at the Lumber mill, multiplies it)
+archer_arrow_seconds = 0.3      # time between arrows
+archer_post_range = 200%        # archers up on a treehouse or a rope bridge shoot this much as far (height advantage);
+                                # nothing that fights hand to hand can reach them there, but they fall with their post
+fey_archer_shot_speed = 200%    # how much faster a Fey Archer shoots than an archer
+
+# --- Wizards ------------------------------------------------------------------
+wizard_health = 45              # a wizard's health
+wizard_magicko = 2.5            # magicko a wizard makes a minute (5 every 2 minutes; a worshiper makes the Magicko rate slider's, 1 to begin with)
+wizard_firebolt_damage = 45
+wizard_firebolt_seconds = 0.6   # time between firebolts
+
+# --- Necromancers and skeletons ----------------------------------------------
+necromancer_health = 70             # a necromancer's health
+necromancer_firebolt_damage = 35    # its purple firebolt: half a wizard's (wizard_firebolt_damage)
+necromancer_firebolt_seconds = 1  # time between its firebolts
+necromancer_skeletons = 10          # skeletons one necromancer keeps up at a time
+necromancer_raise_seconds = 1       # how long it takes to raise one, standing by the body
+necromancer_raise_rest = 0.5          # seconds it rests after raising one before it looks for the next body
+necromancer_raise_sight = 52        # metres it looks for a body to raise
+raise_bones = 3                     # bones a necromancer spends to raise a skeleton
+skeleton_seconds = 1800              # how long a skeleton lasts
+skeleton_share = 0.5                # its health and damage, as a share of who it was raised from
+
+# --- Storm Banshees -------------------------------------------------------------
+# Every so often a banshee blows a gust of wind down a row in front of it:
+# every attacking gooblin in the row is pushed back and knocked over (not
+# hurt).
+banshee_health = 80                 # a Storm Banshee's health
+banshee_ranged_share = 50%          # arrows (and other shots from afar) do this share of their harm to a Storm Banshee
+banshee_wind_seconds = 6            # time between its gusts
+banshee_wind_push = 20              # metres a gust pushes the gooblins back
+banshee_wind_width = 10             # metres wide the row is
+banshee_wind_range = 25             # metres long the row is (it blows at gooblins this close)
+
+# === Gooblins ================================================================
+
+# --- Gooblins -----------------------------------------------------------------
+goblin_health = 40
+goblin_damage = 6
+goblin_attack_seconds = 1.0
+
+# --- Gooblin archers ----------------------------------------------------------
+# A gooblin that crawls out of a cave is one this often. They shoot from
+# afar, at the flying creature and at archers on posts too.
+goblin_archer_chance = 25%
+goblin_archer_health = 30
+goblin_archer_arrow_damage = 8
+goblin_archer_arrow_seconds = 1.5   # time between arrows
+goblin_archer_range = 20            # metres
+
+# --- Ogres --------------------------------------------------------------------
+ogre_health = 600
+ogre_damage = 40
+
+# --- Giant bats ---------------------------------------------------------------
+bat_health = 40                     # a fireball or lightning can bring it down
+bat_speed = 11                      # metres a second
+
+# --- Gooblin population bounce back -------------------------------------------
+# With fewer gooblins than this left alive,
+goblin_bounce_below = 5
+goblin_bounce_rate = 10             # the caves spawn at least this many a minute in all
+goblin_bounce_until = 10            # until there are this many again

@@ -53,7 +53,7 @@ starts; they carry over into it.
    is built anywhere, and your first **Storehouse** goes up free where you
    click. A map from the editor is the same. The village starts with 20
    villagers, and 100 each of lumber, stone, food and magicko (`start_...`
-   in `balancing.txt`). While you choose, a box under the message sets how
+   in the balancing files). While you choose, a box under the message sets how
    many neutral villages take other start locations.
 2. **Your villagers work by themselves.** Grown-ups fell trees (lumber),
    break up boulders (stone) and farm wheat fields (food: there is no other
@@ -81,7 +81,7 @@ starts; they carry over into it.
    the start location (the dev menu's Starting influence) and further for
    every villager, less the more there are: 2 m each for the first 25,
    1.5 m each up to 50, and 1 m each after that (62.5 m with the 20
-   villagers a village starts with; `influence_...` in `balancing.txt`). The cost is paid up
+   villagers a village starts with; `influence_...` in the balancing files). The cost is paid up
    front and the villagers come and build it: up to 5 work on each
    building (your **Builders** first, then unassigned Workers), and a
    second building gets 5 of its own. The
@@ -153,8 +153,8 @@ starts; they carry over into it.
    bones: 2 seconds beside the body, then 3 seconds' rest. It keeps one
    skeleton up at a time; a skeleton fights for you with half the health
    and damage of whoever it was, and crumbles after 3 minutes (or dies),
-   and then the necromancer can raise another. All of this is in
-   `balancing.txt` (`necromancer_...`, `skeleton_...`, `raise_bones`).
+   and then the necromancer can raise another. All of this is in the
+   balancing files (`necromancer_...`, `skeleton_...`, `raise_bones`).
    **Research.** Click a Blacksmith (or press **U**) and pick something
    to research. It is paid for up front, and each Blacksmith researches
    one thing at a time (two Blacksmiths, two things at once; the same for
@@ -200,7 +200,7 @@ starts; they carry over into it.
    bar fills over the count while recruits train. Lower the number and
    warriors or mages go straight back to work; they have to train again
    to return. (Mages were called wizards before 0.61; the code and
-   `balancing.txt` still say wizard.) Hold the mouse over the magicko in
+   the balancing files still say wizard.) Hold the mouse over the magicko in
    the village panel to see where it comes from (so much from the mages,
    so much from the villagers, the fey, the worshipers in neutral villages
    and a Blood Sacrifice). **Mages** make 5 magicko every 2 minutes each (`wizard_magicko`, 2.5 a minute; a worshiper makes 1 a minute, the dev menu's Magicko rate) and throw tiny
@@ -227,8 +227,8 @@ starts; they carry over into it.
    gooblin in it 20 m back and knocks it over (it is not hurt). The Spire itself makes 10 **Storm Essence** a
    minute (the violet bolt in the village panel), and strikes any enemy
    that comes within 50 m with **chain lightning**, no more often than
-   every 10 seconds, for 25 Storm Essence a strike (all in
-   `balancing.txt`).
+   every 10 seconds, for 25 Storm Essence a strike (all in the
+   balancing files).
 5. **Feed everyone.** Each villager (children too) eats 1 food a minute,
    each warrior 3 and each archer, mage or Storm Banshee 2; the counter shows how much
    is eaten. Your creature eats too: 20 food a minute when full grown, and
@@ -257,16 +257,16 @@ starts; they carry over into it.
    spawn, and 2 more for every neutral village there was at the start),
    and every gooblin building finished near a cave adds more a minute
    there: 2 for a tent, potion hut or forge, 10 for a war hut or
-   watchtower (`<kind>_spawn`). Only their buildings make them spawn
+   watchtower (`gooblin_<building>_gooblin_spawn_per_min`). Only their buildings make them spawn
    faster; the nights alone do not.
    **Gooblin Junk.** The gooblins build with junk: 100 a minute on the
    first day and 20 a minute more every day after (the dev menu's
    **Gooblin Junk rate** and **Gooblin Junk growth**; 50 and 10 before
    0.87), and each potion hut and forge brings in more
-   (`<kind>_junk_per_minute` in `balancing.txt`). They build each kind
+   (`gooblin_<building>_junk_income_per_min` in `balancing_buildings.txt`). They build each kind
    once, cheapest first, and wait until they can pay for the next (a
    tent, a potion hut, a forge, a war hut, a watchtower, each costing its
-   `<kind>_junk`), then round again, so each night's raid is bigger than
+   `gooblin_<building>_junk_cost`), then round again, so each night's raid is bigger than
    the last, with ogres and then giant bats. Pointing at a cave shows
    their junk and how fast it comes in.
    **Ogres and giant bats come from gooblin buildings.** Every **war hut**
@@ -322,8 +322,8 @@ starts; they carry over into it.
    gooblins up or flatten buildings, and stays out of raids unless you send
    it). Growing takes **animus**: it grows a tenth of the way at a time,
    and each tenth must be paid for first, 1 for the first tenth, 2 for
-   the second, and so on (55 in all; `growth_animus_step` in
-   `balancing.txt`). Its
+   the second, and so on (55 in all; `growth_animus_step` in the
+   balancing files). Its
    first growth brings the **Bless** spell, and its second **Condemn**
    (they are not researched). It goes after any enemy within
    `creature_aggro_range` metres of it (45). Left of its bars is a
@@ -341,14 +341,14 @@ starts; they carry over into it.
    balrog's fireball, a Storm Spire's lightning) it learns at once. The
    tortoise's **Shell Shock**: for every 1,000 damage that lands on its
    shell while it hides it lets go chain lightning at the nearest enemy;
-   the count starts again each time it comes out (all in `balancing.txt`). It also stops
+   the count starts again each time it comes out (all in the balancing files). It also stops
    growing while the village has no food. Double-click any of its bars to
    find it. Gooblins attack a
    creature that comes close; at no health it **dies**, shrinks by a
    quarter of its size (it grows back) and lies where it fell. A
    **Resurrect** button then appears above its bars: it costs 5 animus the
    first time and 5 more each time after, up to 25 (`resurrect_animus...`
-   in `balancing.txt`), and brings it back to life beside your Shrine, in a shaft of light, with all
+   in the balancing files), and brings it back to life beside your Shrine, in a shaft of light, with all
    its health. Left alone it heals.
    **Health, stamina and magicko.** Three bars to the right of the spell
    bar show the creature's own. The squirrel **runs** on all fours (long
@@ -383,7 +383,7 @@ starts; they carry over into it.
    **Saplings.** Now and then an unassigned worker or a lumberjack kneels
    for 20 seconds and plants a sapling near where they work, so the
    forest grows back; it grows into a tree in 2 days and is not chopped
-   until then. How often is `saplings_per_minute` in `balancing.txt` (2)
+   until then. How often is `saplings_per_minute` in the balancing files (2)
    and the dev menu's Saplings planted slider. When gooblins raid, or hang about within 50 m of
    the village, it chases them, turning 30% faster in a fight. A line of
    text floats up from its head when it does something: the sentence for
@@ -459,7 +459,7 @@ starts; they carry over into it.
    first; bless one and it gets likelier, condemn it and it all but stops.
    **Personality traits.** Each creature is born with a personality that
    lasts its whole life, and you train it on top of that. In
-   `balancing.txt` each creature has five traits, written as percentages
+   `balancing_creatures.txt` each creature has five traits, written as percentages
    (100% is average): **flee** (how readily it runs from a fight),
    **mischief** (how readily it does mischief), **spellcaster** (how
    readily it casts any spell it knows; the raven is a natural, at 150%),
@@ -485,8 +485,8 @@ starts; they carry over into it.
    spell must first be **researched at a Shrine** (the Singing rocks):
    click the Shrine to open its menu. The first costs 1 animus, the next
    2, and so on, and each takes 30 seconds (`spell_research_animus`,
-   `spell_research_animus_step` and `spell_research_seconds` in
-   `balancing.txt`), one at a time. The spell bar has room for 10 spells
+   `spell_research_animus_step` and `spell_research_seconds` in the
+   balancing files), one at a time. The spell bar has room for 10 spells
    in a row, cast with 1 to 9 and 0 (or the numpad); the little **+** at
    its top left adds a second row above it, cast with **Ctrl** and the
    number, and a third above that, with **Shift**; the **-** beside it
@@ -503,7 +503,7 @@ starts; they carry over into it.
    with a spell in hand outside it the pointer turns grey with a red X,
    and a click there shakes it and puts the spell away. A
    fireball that flies out of it fizzles out. After it is cast a spell
-   **cools down** (`spell_cooldown_...` in `balancing.txt`) and cannot be
+   **cools down** (`spell_cooldown_...` in the balancing files) and cannot be
    cast again until it has. Meanwhile a see-through band rises over its
    square, reaching the top when it is ready, and its cost shows red. With
    Overcast it can be cast once during the cooldown for twice the magicko:
@@ -545,7 +545,7 @@ starts; they carry over into it.
    Archers** can be trained too (up to the number of winged villagers, taking
    twice as long): they fly about, landing now and then but never with
    enemies inside the influence, shoot twice as fast, and drop green
-   pixie dust (`fey_...` in `balancing.txt`).
+   pixie dust (`fey_...` in the balancing files).
    **Wind Gust** (20 magicko, 20 seconds to cool down): a great gust blows
    level across the ground where you point, away from you (the way the
    camera looks), 30 m across: everyone in it, gooblins and villagers, is
@@ -554,15 +554,15 @@ starts; they carry over into it.
    way: they fall to their death. Point it at the raven (in the air or on the ground)
    to cast it on the raven: the gust blows the way the raven is going and
    gives it a tailwind, twice as fast for 15 seconds, and a raven on the
-   ground takes off on it (`gust_...` in `balancing.txt`). The gust's
+   ground takes off on it (`gust_...` in the balancing files). The gust's
    white streaks lie level along the way the wind blows (the Storm
    Banshees' too).
    **Charm Offensive** (25 magicko; a pink heart): pink hearts float up
    all over the spot, and about half the gooblins caught in it (8 m
    across from the middle) are charmed for 60 seconds: their eyes turn
    pink and they fight their own kind, who fight back. Your people and
-   your creature leave them alone while it lasts (`charm_...` in
-   `balancing.txt`).
+   your creature leave them alone while it lasts (`charm_...` in the
+   balancing files).
 
 Days turn from dawn to daytime, evening and night.
 
@@ -628,7 +628,7 @@ In the game, press **Esc** and **Show controls** for this list.
 | Double-click the creature's bars | Find the creature |
 | Click a Shrine / a Blacksmith | Research spells and creature buffs / research |
 | Mouse over a building | Its name, and what it is researching or training and how far along |
-| A buff on the buff bar (over the creature's health bar) | Cast that creature buff: **Creature Growth** (it grows twice as fast for 2 minutes, shedding yellow sparkles; then a minute's cooldown) or **Flaming Aura** (flames fall from it for 30 seconds and burn every enemy within 10 m for 5 a second). Each costs 1 animus and cannot be cast while it is on (`buff_...` in `balancing.txt`). **Hasty** (1 animus) makes it move twice as fast for 15 seconds, walking, running or flying, with pale wind streaming off it (`hasty_speed`). **Storm Shield** (1 animus, 30 seconds): arrows and other blows from afar do it half the harm, and little white trails swirl round it, as big as the creature is (`storm_shield_ranged_share`). **Flag Bearer** is on until you click it again: raising the flag costs 5 animus every time and keeping it up 1 animus every 5 minutes (it comes down by itself when the animus runs out or the creature dies). While it is up your warriors, archers, mages, necromancers and Storm Banshees march on a gooblin cave, fighting every gooblin and gooblin building they meet: on a map with painted gooblin paths they march down the path (from where it passes nearest them) to its cave, only ever a cave that still stands, and pick another path when theirs falls; without one they go straight for the nearest standing cave; and then hack at the cave itself: a cave has 10,000 health (`goblin_cave_health`), and when it falls it spawns no more gooblins |
+| A buff on the buff bar (over the creature's health bar) | Cast that creature buff: **Creature Growth** (it grows twice as fast for 2 minutes, shedding yellow sparkles; then a minute's cooldown) or **Flaming Aura** (flames fall from it for 30 seconds and burn every enemy within 10 m for 5 a second). Each costs 1 animus and cannot be cast while it is on (`buff_...` in the balancing files). **Hasty** (1 animus) makes it move twice as fast for 15 seconds, walking, running or flying, with pale wind streaming off it (`hasty_speed`). **Storm Shield** (1 animus, 30 seconds): arrows and other blows from afar do it half the harm, and little white trails swirl round it, as big as the creature is (`storm_shield_ranged_share`). **Flag Bearer** is on until you click it again: raising the flag costs 5 animus every time and keeping it up 1 animus every 5 minutes (it comes down by itself when the animus runs out or the creature dies). While it is up your warriors, archers, mages, necromancers and Storm Banshees march on a gooblin cave, fighting every gooblin and gooblin building they meet: on a map with painted gooblin paths they march down the path (from where it passes nearest them) to its cave, only ever a cave that still stands, and pick another path when theirs falls; without one they go straight for the nearest standing cave; and then hack at the cave itself: a cave has 10,000 health (`goblin_cave_health`), and when it falls it spawns no more gooblins |
 | Click outside a menu | Close it |
 | Click with a spell in hand | Cast it (Bless and Condemn: click anywhere); Shift+click keeps it in hand |
 | B / Backspace (or the hammer) | Open or close the build menu (1–9 pick the field, the bridge or a building) |
@@ -653,22 +653,22 @@ before a game starts.
 | Lumber / Stone / Food rate | Units each worker gathers per minute |
 | Birth timer | Seconds between new villagers |
 | Magicko rate | Magicko each grown-up worshiper adds per minute (1 by default; mages make `wizard_magicko`) |
-| Gooblin Spawn Rate | Gooblins each starting cave spawns per minute before its buildings add more (each finished gooblin building adds `goblin_rate_per_building`, and every neutral village at the start `neutral_goblin_spawn`). 1 by default. **Gooblin population bounce back**: with fewer than 5 gooblins left, the caves spawn 5 a minute until there are 6 (`goblin_bounce_...` in `balancing.txt`) |
+| Gooblin Spawn Rate | Gooblins each starting cave spawns per minute before its buildings add more (each finished gooblin building adds `goblin_rate_per_building`, and every neutral village at the start `neutral_goblin_spawn`). 1 by default. **Gooblin population bounce back**: with fewer than 5 gooblins left, the caves spawn 5 a minute until there are 6 (`goblin_bounce_...` in the balancing files) |
 | Creature food | Food a full-grown creature eats per minute (default 20) |
 | Creature grows in | Minutes for the creature to reach full size (default 30) |
 | Gooblin build speed | How many times as fast the gooblins start and finish buildings (5 by default; every neutral village at the start adds `neutral_goblin_build_speed`) |
 | Gooblin Junk rate | Gooblin Junk the gooblins get a minute on the first day (100) |
 | Gooblin Junk growth | How much more junk a minute they get for every day after (20) |
-| Creature fireball / lightning / roots / rain / blood range | How far off the creature casts each of its spells (70, 70, 70, 60 and 45 m; they start at balancing.txt's `creature_range_...`) |
+| Creature fireball / lightning / roots / rain / blood range | How far off the creature casts each of its spells (70, 70, 70, 60 and 45 m; they start at `creature_range_...` in `balancing_spells.txt`) |
 | Construction rate | How many times as fast your buildings go up |
 | Training time | Multiplies every training time |
-| Starting influence | How far the village's influence reaches before its villagers add to it (`influence_...` in `balancing.txt` say how much each adds) |
+| Starting influence | How far the village's influence reaches before its villagers add to it (`influence_...` in the balancing files say how much each adds) |
 | Villager detail within | Villagers nearer the camera than this are drawn in full detail. At the top of the slider (the default) they always are; lower it on a slow machine |
 | Give 100 of everything | For testing |
 | Learn all spells | Researches every spell at once, for testing |
 | Night darkness | How much darker (or, below 0, lighter) the nights are |
 | Crop growth rate | How many times as fast wheat ripens (1: `crop_grow_seconds`) |
-| Saplings planted | How many saplings the village plants a minute (starts at `saplings_per_minute` in `balancing.txt`) |
+| Saplings planted | How many saplings the village plants a minute (starts at `saplings_per_minute` in the balancing files) |
 | Raise / Lower / Flatten / Smooth (keys 4–7) | Sculpt the terrain; Ctrl + mouse wheel (or `[` and `]`) changes the brush size |
 | New random world (N) | Generate a brand-new island of the same size |
 | Weather (L) | Meadow day, golden hour, dawn, night (until the next part of the day) |
@@ -750,7 +750,7 @@ the main menu opens it, so maps can be copied and shared.
 
 **Slopes.** Villagers, gooblins and the creature slow down a lot walking
 uphill, and nobody can walk up or down the grey rock slopes
-(`cliff_grade` in `balancing.txt`) except the squirrel; the raven and the
+(`cliff_grade` in the balancing files) except the squirrel; the raven and the
 giant bats fly over them. Villagers and gooblins plan
 their way to keep off steep ground and round cliffs and water, unless
 there is no other way.
@@ -868,18 +868,24 @@ bigger.
 Numbers can be written as percentages too (`150%` is 1.5): the weights and
 personality traits are.
 
-`balancing.txt`, in the game's folder next to `project.godot`, holds the
-numbers you may want to tune: the health and damage of villagers,
-warriors, archers, wizards, gooblins, ogres and the creatures, building
-health, what every building costs and how long building takes, bones,
-necromancers and skeletons, how often the gooblins build, chain
-lightning, the giant bat, the raven's flying, the balrog, the creature's stamina and magicko, the tortoise's shell, how steep a slope slows or stops walkers,
-how many villagers build one building, training times, how fast farmers
-work, how much stone a boulder holds, fireball damage, how much knowledge the creature needs to learn
-each thing, the cost and cooldown of each spell it casts, the size of a bless
-or condemn, each creature's personality (mischief and flee weights), and the soft
-cooldown of your spells. Open it in any text editor, change a number, save, and start
-the game again. Each line reads `name = number`, with a note after `#`.
+The numbers you may want to tune are in five balancing files, in the
+game's folder next to `project.godot` (0.88; they were all in
+`balancing.txt` before):
+
+| File | What is in it |
+|---|---|
+| `balancing.txt` | What the village starts with, crops, gathering, saplings, bones, slopes, movement, influence and neutral villages |
+| `balancing_buildings.txt` | Every building, yours and the gooblins': health, costs, housing, storage, training times, and the research at the Blacksmith (costs, times and tooltips), the Lumber mill and the Shrine (the buffs' research price and tooltips). Each gooblin building has `gooblin_<building>_junk_cost`, `_gooblin_spawn_per_min`, `_junk_income_per_min` and `_build_work` |
+| `balancing_spells.txt` | Spell research, then each spell under its own heading: its cost, cooldown and what it does, and the creature's version of it (knowledge, cooldown, cost, range). Overcast and Bloodier Sacrifice are here, and Bless and Condemn's numbers |
+| `balancing_creatures.txt` | What every creature shares (health regen, fighting, growing, stamina and magicko, learning, affinities, personality traits, talents, buffs), then the tortoise, the squirrel and the raven, each with its stats, abilities, talents and personality, then the balrog |
+| `balancing_villagers_and_gooblins.txt` | What villagers, warriors, archers, wizards, necromancers, skeletons, Storm Banshees, gooblins, gooblin archers, ogres and giant bats fight with |
+
+Open one in any text editor, change a number, save, and start the game
+again. Each line reads `name = number`, with a note after `#`. A name can
+go in any of the files, but only in one (the game warns in Godot's Output
+panel if it is in two, or if it is misspelled). The research and buff
+tooltips are text (`research_swords_tooltip = Warriors do {bonus}% more
+damage`); words in `{braces}` are filled in from the numbers.
 
 ## Announcements
 
@@ -993,7 +999,7 @@ NeutralVillages/           The owner's build orders for neutral villages (Neutra
   units/creature.gd        The creatures (tortoise, squirrel, raven): growth, health, locomotion, flying, IK, faces, attacks
   units/raven_giant.gd     The raven: its two models (walking, flying) posed by their own clips
   units/creature_mind.gd   What the creature learns, likes and does by itself; bless and curse
-  core/balance.gd          Reads balancing.txt
+  core/balance.gd          Reads the balancing files
   ui/pause_menu.gd         The pause screen (Esc)
   game/research.gd         What the Blacksmith can research
   spells/arrow.gd          An arrow, and its bright streak
@@ -1071,7 +1077,7 @@ Godot exports a game to a file people run without Godot installed.
    Desktop**, **macOS** and, if you like, **Linux**.
 3. **The text files.** On each preset's **Resources** tab, put
    `*.txt, *.csv` in **Filters to export non-resource files/folders**.
-   Without this, `balancing.txt`, `Names.txt`, `Announcements.txt` and
+   Without this, the `balancing...txt` files, `Names.txt`, `Announcements.txt` and
    `Actions.csv` are left out of the build and it runs on its built-in
    numbers.
 4. **Windows.** Pick the Windows preset, tick **Embed PCK** on its

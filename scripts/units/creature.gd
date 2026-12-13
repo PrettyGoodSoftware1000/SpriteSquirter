@@ -742,9 +742,9 @@ func _grow(delta: float) -> void:
 	elif not hungry and hiding:
 		# In its shell it heals, at Balance "shell_regen_share" of the usual
 		# rate, even with blows still landing.
-		hp = minf(max_hp, hp + max_hp * 0.01 * regen_boost("health") * Balance.num("shell_regen_share") * delta)
+		hp = minf(max_hp, hp + max_hp * Balance.num("creature_health_regen") * regen_boost("health") * Balance.num("shell_regen_share") * delta)
 	elif _hurt_timer <= 0.0 and not hungry:
-		hp = minf(max_hp, hp + max_hp * 0.01 * regen_boost("health") * delta)
+		hp = minf(max_hp, hp + max_hp * Balance.num("creature_health_regen") * regen_boost("health") * delta)
 
 
 # --- Buffs ------------------------------------------------------------------------
@@ -922,7 +922,7 @@ func take_hit(amount: float, _from: Node3D, ranged := false) -> void:
 		_call_treants(_from)
 	_use("health", minf(amount, maxf(hp, 0.0)))
 	hp -= amount
-	_hurt_timer = 6.0
+	_hurt_timer = Balance.num("creature_health_regen_delay")
 	_last_hit_at = Game.now
 	_cast_timer = maxf(_cast_timer, 0.25)
 	if hp > 0.0:

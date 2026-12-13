@@ -56,7 +56,7 @@
 ## Design principles
 
 - Creatures have personalities and are trainable, and both matter:
-  personality traits (`<kind>_<trait>_personality` in `balancing.txt`,
+  personality traits (`<kind>_<trait>_personality` in `balancing_creatures.txt`,
   100% average) are born in and last for life, and Bless and Condemn
   train affinities on top. Two creatures with the same training still
   behave differently, and enough training can override a creature's
@@ -66,7 +66,7 @@
   "run when badly hurt"); its affinities for the rows of `Actions.csv`
   and its personality decide.
 - Weights and personalities are written as percentage multipliers in
-  `balancing.txt`, so people can read them.
+  the balancing files, so people can read them.
 
 ## Branches
 
@@ -77,10 +77,13 @@
 - The project owner creates and names branches.
 - Work on the branch you are given, and keep `main` up to date with it
   (a fast-forward push) after every finished update.
-- The owner edits files such as `balancing.txt` straight on `main`.
+- The owner edits files such as the balancing files (`balancing.txt`,
+  `balancing_buildings.txt`, `balancing_spells.txt`,
+  `balancing_creatures.txt`, `balancing_villagers_and_gooblins.txt`)
+  straight on `main`.
   Fetch `main` and merge it into the branch before pushing, keep the
   owner's values, and make the smoke test read numbers from
-  `balancing.txt` rather than expect particular ones.
+  the balancing files rather than expect particular ones.
 
 ## Art and animation
 

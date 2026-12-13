@@ -1,12 +1,24 @@
 class_name Balance
 extends RefCounted
 ## The numbers the player can tune: health, damage, what buildings cost and
-## how long they take, what the creature has to learn and how often it casts. They are read from balancing.txt in the
-## project folder when the game starts (Game calls load_file()), so they
-## can be changed with a text editor. Balance.num("goblin_health") returns
-## one. A name missing from the file falls back to the default here.
+## how long they take, what the creature has to learn and how often it casts. They are read from the
+## balancing files in the project folder when the game starts (Game calls
+## load_file()), so they can be changed with a text editor. Balance.num("goblin_health") returns
+## one. A name missing from the files falls back to the default here.
+##
+## The numbers are spread over several files (FILES), by topic; any name
+## can go in any of them. A few entries are text rather than numbers (the
+## research and buff tooltips, see text()).
 
-const PATH := "res://balancing.txt"
+const FILES := [
+	"res://balancing.txt",
+	"res://balancing_buildings.txt",
+	"res://balancing_spells.txt",
+	"res://balancing_creatures.txt",
+	"res://balancing_villagers_and_gooblins.txt",
+]
+## Resources a research item can cost ("research_<id>_<resource>").
+const RESEARCH_RESOURCES := ["lumber", "stone", "food", "bones", "animus"]
 const DEFAULTS := {
 	"start_lumber": 100.0, "start_stone": 100.0, "start_food": 100.0, "start_magicko": 100.0,
 	"goblin_bounce_below": 5.0, "goblin_bounce_until": 6.0, "goblin_bounce_rate": 5.0,
@@ -23,7 +35,7 @@ const DEFAULTS := {
 	"wizard_health": 30.0, "wizard_firebolt_damage": 11.0, "wizard_firebolt_seconds": 0.7,
 	"goblin_health": 30.0, "goblin_damage": 6.0, "goblin_attack_seconds": 1.0,
 	"ogre_health": 300.0, "ogre_damage": 18.0,
-	"tortoise_health": 1200.0,
+	"tortoise_health": 1200.0, "creature_health_regen": 0.01, "creature_health_regen_delay": 6.0,
 	"creature_stomp_damage": 60.0, "creature_gather_amount": 25.0, "resurrect_animus": 5.0, "buff_cost_hasty": 1.0, "buff_seconds_hasty": 15.0, "buff_cooldown_hasty": 0.0, "hasty_speed": 2.0,
 	"buff_cost_storm_shield": 1.0, "buff_seconds_storm_shield": 30.0, "buff_cooldown_storm_shield": 0.0, "storm_shield_ranged_share": 0.5,
 	"spell_cost_gust": 20.0, "spell_cooldown_gust": 20.0, "gust_width": 30.0, "gust_length": 30.0, "gust_push": 60.0,
@@ -94,11 +106,11 @@ const DEFAULTS := {
 	"warrior_training_seconds": 15.0, "archer_training_seconds": 22.5, "wizard_training_seconds": 45.0, "necromancers_per_tower": 2.0,
 	"skeleton_seconds": 180.0, "skeleton_share": 0.5, "raise_bones": 2.0,
 	"goblin_build_minutes": 5.0, "goblin_buildings_max": 20.0,
-	"goblin_tent_junk": 200.0, "goblin_tent_spawn": 2.0, "goblin_potion_hut_junk": 350.0, "goblin_potion_hut_spawn": 2.0,
-	"goblin_potion_hut_junk_per_minute": 10.0, "goblin_forge_junk": 500.0, "goblin_forge_spawn": 2.0, "goblin_forge_junk_per_minute": 10.0,
-	"goblin_war_hut_junk": 1500.0, "goblin_war_hut_spawn": 10.0, "goblin_watchtower_junk": 2000.0, "goblin_watchtower_spawn": 10.0,
-	"goblin_tent_resources": 40.0, "goblin_war_hut_resources": 60.0, "goblin_forge_resources": 80.0,
-	"goblin_potion_hut_resources": 60.0, "goblin_watchtower_resources": 100.0,
+	"gooblin_tent_junk_cost": 200.0, "gooblin_tent_gooblin_spawn_per_min": 2.0, "gooblin_potion_hut_junk_cost": 350.0, "gooblin_potion_hut_gooblin_spawn_per_min": 2.0,
+	"gooblin_potion_hut_junk_income_per_min": 10.0, "gooblin_forge_junk_cost": 500.0, "gooblin_forge_gooblin_spawn_per_min": 2.0, "gooblin_forge_junk_income_per_min": 10.0,
+	"gooblin_war_hut_junk_cost": 1500.0, "gooblin_war_hut_gooblin_spawn_per_min": 10.0, "gooblin_watchtower_junk_cost": 2000.0, "gooblin_watchtower_gooblin_spawn_per_min": 10.0,
+	"gooblin_tent_build_work": 40.0, "gooblin_war_hut_build_work": 60.0, "gooblin_forge_build_work": 80.0,
+	"gooblin_potion_hut_build_work": 60.0, "gooblin_watchtower_build_work": 100.0,
 	"lightning_damage": 40.0, "lightning_jumps": 12.0, "lightning_jump_range": 9.0, "lightning_wet_jump_chance": 0.75, "wet_seconds": 20.0,
 	"knowledge_lightning": 100.0, "cooldown_lightning": 30.0,
 	"ogres_per_war_hut": 1.0, "bats_per_watchtower": 1.0, "bats_from_night": 3.0, "bat_health": 80.0, "bat_speed": 11.0,
@@ -125,13 +137,40 @@ const DEFAULTS := {
 }
 
 static var values := {}
+## The text entries: name -> text.
+static var texts := {}
 
 
 static func num(key: String) -> float:
+	if values.is_empty():
+		values = _defaults()
 	return values.get(key, DEFAULTS.get(key, 0.0))
 
 
-## A number as written in balancing.txt: "30", "2.5", or a percentage
+## A text entry (a tooltip), as the balancing files have it ("\n" starts
+## a new line), or the built-in one.
+static func text(key: String) -> String:
+	if texts.is_empty():
+		texts = _text_defaults()
+	return texts.get(key, "")
+
+
+## Every number's built-in value: DEFAULTS, and the research items' costs
+## and times (Research.ITEMS).
+static func _defaults() -> Dictionary:
+	var all := DEFAULTS.duplicate()
+	all.merge(Research.balance_defaults())
+	return all
+
+
+## The built-in text entries: the research and buff tooltips.
+static func _text_defaults() -> Dictionary:
+	var all := Research.text_defaults()
+	all.merge(BuffBook.text_defaults())
+	return all
+
+
+## A number as written in a balancing file: "30", "2.5", or a percentage
 ## ("150%" is 1.5). NAN if it is not a number.
 static func parse_number(text: String) -> float:
 	var t := text.strip_edges()
@@ -141,28 +180,41 @@ static func parse_number(text: String) -> float:
 	return t.to_float() if t.is_valid_float() else NAN
 
 
-## Reads balancing.txt. Lines look like "goblin_health = 30  # note", or
-## with a percentage, "tortoise_flee_personality = 150%".
+## Reads the balancing files (FILES). Lines look like "goblin_health = 30
+## # note", or with a percentage, "tortoise_flee_personality = 150%", or for
+## a tooltip, "research_swords_tooltip = Warriors do {bonus}% more damage".
 static func load_file() -> void:
-	values = DEFAULTS.duplicate()
-	var file := FileAccess.open(PATH, FileAccess.READ)
-	if file == null:
-		push_warning("balancing.txt not found: using the built-in numbers")
-		return
-	while not file.eof_reached():
-		var line := file.get_line().split("#")[0].strip_edges()
-		if line == "":
+	var known := _defaults()
+	values = known.duplicate()
+	texts = _text_defaults()
+	var seen := {}
+	for path: String in FILES:
+		var file := FileAccess.open(path, FileAccess.READ)
+		var where := path.get_file()
+		if file == null:
+			push_warning("%s not found: its numbers are the built-in ones" % where)
 			continue
-		var parts := line.split("=")
-		var key := parts[0].strip_edges()
-		var text := parts[1].strip_edges() if parts.size() == 2 else ""
-		var number := parse_number(text)
-		if key.begins_with("cost_") and not is_nan(number):
-			# Any building can be given a cost in any resource.
-			values[key] = number
-		elif not DEFAULTS.has(key):
-			push_warning("balancing.txt: there is nothing called '%s'" % key)
-		elif is_nan(number):
-			push_warning("balancing.txt: '%s' needs a number, so the built-in %s is used" % [key, DEFAULTS[key]])
-		else:
-			values[key] = number
+		while not file.eof_reached():
+			var line := file.get_line().split("#")[0].strip_edges()
+			if line == "":
+				continue
+			var parts := line.split("=", true, 1)
+			var key := parts[0].strip_edges()
+			var text := parts[1].strip_edges() if parts.size() == 2 else ""
+			if seen.has(key):
+				push_warning("%s: '%s' is also in %s; this one is used" % [where, key, seen[key]])
+			seen[key] = where
+			if texts.has(key):
+				texts[key] = text.replace("\\n", "\n")
+				continue
+			var number := parse_number(text)
+			var any_cost := key.begins_with("cost_") or (key.begins_with("research_") and key.get_slice("_", key.get_slice_count("_") - 1) in RESEARCH_RESOURCES)
+			if any_cost and not is_nan(number):
+				# Any building or research can be given a cost in any resource.
+				values[key] = number
+			elif not known.has(key):
+				push_warning("%s: there is nothing called '%s'" % [where, key])
+			elif is_nan(number):
+				push_warning("%s: '%s' needs a number, so the built-in %s is used" % [where, key, known[key]])
+			else:
+				values[key] = number

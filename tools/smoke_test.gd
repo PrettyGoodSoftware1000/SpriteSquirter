@@ -175,7 +175,9 @@ func _run() -> void:
 		_check(play.hud._hint.text == "", "no hint text while nothing is in hand")
 		_check(village.influence() > Game.settings.influence_start and village.in_territory(village.center + Vector3(village.influence() - 1.0, 0, 0))
 			and not village.in_territory(village.center + Vector3(village.influence() + 1.0, 0, 0)), "the village's influence grows with its people (%.0f m)" % village.influence())
-		_check(Balance.values.size() >= Balance.DEFAULTS.size() and FileAccess.file_exists(Balance.PATH), "balancing.txt is read")
+		_check(Balance.values.size() >= Balance.DEFAULTS.size() and Balance.FILES.all(func(path: String) -> bool: return FileAccess.file_exists(path)), "the balancing files are read")
+		_check(Balance.text("research_swords_tooltip") != "" and Balance.text("buff_growth_tooltip") != "" and Research.describe(Research.find("swords")).find("{") < 0,
+			"the research and buff tooltips come from the balancing files (%s)" % Research.describe(Research.find("swords")))
 		_check(str(ProjectSettings.get_setting("application/config/version", "")) != "", "the game has a version number")
 		play.pause_menu.open()
 		_check(get_tree().paused, "Esc's pause menu stops the game")
@@ -688,8 +690,8 @@ func _run() -> void:
 			village.researched.erase("overcast")
 		village.researched["blood_x3"] = true
 		_check(is_equal_approx(village.blood_boost(), Balance.num("blood_sacrifice_upgraded_boost")) and Research.find("blood_x3").place == "necro"
-			and (Research.find("blood_x3").cost as Dictionary).get("animus", 0) == 10,
-			"the Necromancer tower's upgrade (10 animus) makes it blood_sacrifice_upgraded_boost times")
+			and (Research.find("blood_x3").cost as Dictionary).get("animus", 0) == roundi(Balance.num("research_blood_x3_animus")),
+			"the Necromancer tower's upgrade (research_blood_x3_animus) makes it blood_sacrifice_upgraded_boost times")
 		village.researched.erase("blood_x3")
 		play.hud.set_resources(village, "")
 		_check((play.hud._rate_labels.bones as Label).text == "" and not play.hud._warning.visible, "bones show only their total, and the village panel has no red warning")
@@ -821,7 +823,7 @@ func _run() -> void:
 		village.research_job("swords").t = Research.find("swords").seconds - 2.0
 		await _wait(4.0)
 		_check(village.has_research("swords"), "and finishes")
-		_check(is_equal_approx(Research.find("swords").seconds, 300.0), "sharper swords take 5 minutes")
+		_check(is_equal_approx(Research.find("swords").seconds, Balance.num("research_swords_seconds")), "sharper swords take research_swords_seconds")
 		_check(village.start_research("picks_2") != "" or not village.researching("smith").is_empty(), "a tool's second tier waits for its first")
 		play.hud.show_research_menu(true, "smith")
 		var tier_rows: Dictionary = play.hud._research_rows
@@ -877,7 +879,7 @@ func _run() -> void:
 		await _wait(1.5)
 		smithy_2.queue_free()
 		# Overcast is researched at a Wizardry tower (see the spells' checks).
-		_check(Research.find("overcast").place == "wizard" and Research.find("overcast").cost.get("animus", 0) == 10, "Overcast is researched at the Wizardry tower for 10 animus")
+		_check(Research.find("overcast").place == "wizard" and Research.find("overcast").cost.get("animus", 0) == roundi(Balance.num("research_overcast_animus")), "Overcast is researched at the Wizardry tower for research_overcast_animus")
 		village.set_wanted("archer", 1)
 		await _wait(village.train_seconds("archer") + 45.0)
 		var bowmen := get_tree().get_nodes_in_group("archers")
@@ -1219,7 +1221,7 @@ func _run() -> void:
 			await _wait(0.5)
 			_check(get_tree().get_nodes_in_group("goblin_buildings").size() == goblin_built + 1 and get_tree().get_nodes_in_group("player_buildings").filter(
 				func(n: Node) -> bool: return n.is_in_group("goblin_buildings")).is_empty(), "and it becomes a goblin building")
-			_check(is_equal_approx(play.raids.cave_rate(site_cave), rate_before + Balance.num(goblin_site_kind + "_spawn")),
+			_check(is_equal_approx(play.raids.cave_rate(site_cave), rate_before + Balance.num(GoblinRaids.key(goblin_site_kind, "gooblin_spawn_per_min"))),
 				"each goblin building makes its cave spawn more goblins")
 		for kind: String in BuildingFactory.GOBLIN_KINDS:
 			var shack := BuildingFactory.create(kind, RandomNumberGenerator.new())
@@ -1261,9 +1263,9 @@ func _run() -> void:
 			paid.queue_free()
 		var junk_makers := 0.0
 		for kind: String in BuildingFactory.GOBLIN_KINDS:
-			junk_makers += Balance.num(kind + "_junk_per_minute") * play.raids.standing(kind).size()
+			junk_makers += Balance.num(GoblinRaids.key(kind, "junk_income_per_min")) * play.raids.standing(kind).size()
 		_check(is_equal_approx(play.raids.junk_rate() - play.raids.base_junk_rate(), junk_makers)
-			and Balance.num("goblin_forge_junk_per_minute") > 0.0, "the buildings that make junk bring it in every minute (%.0f a minute)" % junk_makers)
+			and Balance.num("gooblin_forge_junk_income_per_min") > 0.0, "the buildings that make junk bring it in every minute (%.0f a minute)" % junk_makers)
 		play.raids.junk = junk_before
 		# Scaling difficulty: a check in effect adds its points to the gooblins.
 		var scaling_was: bool = Game.scaling_difficulty

@@ -600,7 +600,7 @@ func _build_spell_bar(root: Control) -> void:
 		b.focus_mode = Control.FOCUS_NONE
 		b.custom_minimum_size = Vector2(SPELL_SIZE, SPELL_SIZE)
 		b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		b.tooltip_text = "%s (%d animus)\n%s" % [buff.name, BuffBook.cost(id), buff.hint]
+		b.tooltip_text = "%s (%d animus)\n%s" % [buff.name, BuffBook.cost(id), BuffBook.hint(id)]
 		var icon := TextureRect.new()
 		icon.texture = spell_icon(id)
 		icon.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -899,7 +899,7 @@ func _build_research_menu(root: Control) -> void:
 	grid.add_theme_constant_override("h_separation", 20)
 	grid.add_theme_constant_override("v_separation", 6)
 	box.add_child(grid)
-	for item in Research.ITEMS:
+	for item in Research.items():
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 10)
 		grid.add_child(row)
@@ -947,7 +947,7 @@ func is_research_menu_open() -> bool:
 ## until the one it needs has been researched, and researched items leave
 ## the menu.
 func update_research(village: PlayerVillage) -> void:
-	for item in Research.ITEMS:
+	for item in Research.items():
 		var row: Dictionary = _research_rows[item.id]
 		var waiting: bool = item.has("needs") and not village.has_research(item.needs)
 		(row.row as Control).visible = item.place == _research_place and not waiting and not village.has_research(item.id)
@@ -1026,7 +1026,7 @@ func _build_spell_research_menu(root: Control) -> void:
 		state.add_child(bar)
 		_spell_research_rows[id] = {"button": b, "status": status, "bar": bar, "row": row}
 	# The tower's own research (Overcast), as in the research menu.
-	for item in Research.ITEMS:
+	for item in Research.items():
 		if item.place != "wizard":
 			continue
 		var row := HBoxContainer.new()
@@ -1080,7 +1080,7 @@ func _build_spell_research_menu(root: Control) -> void:
 		b.custom_minimum_size = Vector2(300, 70)
 		var lines: Array[Control] = [_text(buff.name, 12), _text("Takes %s min.  Casting it costs %d animus" % [_number(Balance.num("buff_research_seconds") / 60.0), BuffBook.cost(buff.id)], 12)]
 		b.add_child(_stacked(lines))
-		b.tooltip_text = buff.hint
+		b.tooltip_text = BuffBook.hint(buff.id)
 		var id: String = buff.id
 		b.pressed.connect(func() -> void: buff_research_selected.emit(id))
 		row.add_child(b)

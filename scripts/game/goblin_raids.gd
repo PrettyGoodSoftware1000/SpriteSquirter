@@ -5,7 +5,8 @@ extends Node
 ## Every cave that was there when the game began spawns goblins all the
 ## time, at Game.settings.goblin_rate per minute (it does not rise by the
 ## night). Every finished goblin building adds
-## Balance "<kind>_spawn" more at its cave. At nightfall (midnight) every
+## Balance "gooblin_<building>_gooblin_spawn_per_min" more at its cave
+## (key(): goblin_tent is "gooblin_tent_..."). At nightfall (midnight) every
 ## goblin leaves its cave and marches on the village (and any that crawl
 ## out during the night go straight after them); in the morning the
 ## survivors go home. Call setup() with the DayCycle.
@@ -25,16 +26,17 @@ extends Node
 ## The goblins build, too, with **Gooblin Junk** (0.64). Junk piles up all
 ## the time: Game.settings.goblin_junk_rate a minute, and
 ## goblin_junk_per_day more a minute for every day gone by (both dev menu
-## sliders), and Balance "<kind>_junk_per_minute" more a minute for each
+## sliders), and Balance "gooblin_<building>_junk_income_per_min" more a minute for each
 ## standing building of a kind that makes it. Every
 ## "goblin_build_minutes" (divided by the dev menu's goblin build speed,
 ## which also hurries the builders) they mark out one of
 ## BuildingFactory.GOBLIN_KINDS near one of their caves, if they have the
-## junk it costs ("<kind>_junk", paid as it is marked out; otherwise they
+## junk it costs ("gooblin_<building>_junk_cost", paid as it is marked out; otherwise they
 ## wait for it), one at a time: not until the last one is finished. Up to
 ## BUILDERS goblins put it up, going back to the cave now and then. Each
-## finished building makes its cave spawn "<kind>_spawn" more goblins a
-## minute. Builders stay at
+## finished building makes its cave spawn
+## "gooblin_<building>_gooblin_spawn_per_min" more goblins a minute, and
+## takes "gooblin_<building>_build_work" work to put up. Builders stay at
 ## home when the others raid, and keep at it until the building is
 ## finished. They stop at "goblin_buildings_max" buildings. They build one
 ## of each kind, cheapest first, before starting on the kinds again.
@@ -191,11 +193,17 @@ func base_junk_rate() -> float:
 	return maxf(0.0, float(Game.settings.get("goblin_junk_rate", 100.0)) + float(Game.settings.get("goblin_junk_per_day", 20.0)) * days)
 
 
+## The balancing key for gooblin building `kind`'s number `what`: the
+## kind is "goblin_potion_hut", the key "gooblin_potion_hut_junk_cost".
+static func key(kind: String, what: String) -> String:
+	return "gooblin" + kind.trim_prefix("goblin") + "_" + what
+
+
 ## Junk a minute from the standing buildings that make it.
 func buildings_junk_rate() -> float:
 	var more := 0.0
 	for kind: String in BuildingFactory.GOBLIN_KINDS:
-		var each := Balance.num(kind + "_junk_per_minute")
+		var each := Balance.num(key(kind, "junk_income_per_min"))
 		if each > 0.0:
 			more += each * standing(kind).size()
 	return more
@@ -203,7 +211,7 @@ func buildings_junk_rate() -> float:
 
 ## What a goblin building of `kind` costs in junk.
 static func junk_cost(kind: String) -> float:
-	return Balance.num(kind + "_junk")
+	return Balance.num(key(kind, "junk_cost"))
 
 
 ## Goblins each starting cave spawns per minute before its buildings add
@@ -288,7 +296,7 @@ func _buildings_rate(cave: Node3D) -> float:
 	var more := 0.0
 	for node in get_tree().get_nodes_in_group("goblin_buildings"):
 		if node.get_meta("cave", null) == cave and not (node as Destructible).destroyed:
-			more += Balance.num(String(node.get_meta("kind", "")) + "_spawn")
+			more += Balance.num(key(String(node.get_meta("kind", "")), "gooblin_spawn_per_min"))
 	return more
 
 
@@ -472,7 +480,7 @@ func start_building(kind := "") -> ConstructionSite:
 				t.fell()
 		var site := ConstructionSite.new()
 		junk -= cost
-		site.setup(kind, randi(), {"resources": Balance.num(kind + "_resources")}, true)
+		site.setup(kind, randi(), {"resources": Balance.num(key(kind, "build_work"))}, true)
 		site.set_meta("cave", cave)
 		# The finished building belongs to the cave, and makes it spawn more.
 		site.completed.connect(func(b: Destructible) -> void:
@@ -731,9 +739,9 @@ func cave_tip(cave: Node3D) -> String:
 
 ## What pointing at one of the goblins' buildings shows: what it does.
 static func building_tip(kind: String) -> String:
-	var more := "Makes %s more gooblins spawn a minute" % _num(Balance.num(kind + "_spawn"))
-	if Balance.num(kind + "_junk_per_minute") > 0.0:
-		more += "\nBrings in %s Gooblin Junk a minute" % _num(Balance.num(kind + "_junk_per_minute"))
+	var more := "Makes %s more gooblins spawn a minute" % _num(Balance.num(key(kind, "gooblin_spawn_per_min")))
+	if Balance.num(key(kind, "junk_income_per_min")) > 0.0:
+		more += "\nBrings in %s Gooblin Junk a minute" % _num(Balance.num(key(kind, "junk_income_per_min")))
 	match kind:
 		OGRE_HOME:
 			var n := roundi(Balance.num("ogres_per_war_hut"))
